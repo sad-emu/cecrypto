@@ -5,7 +5,7 @@
 extern "C" {
 #endif
 
-void seed_random();
+void seed_random(bool force_secure);
 
 #ifdef __cplusplus
 }

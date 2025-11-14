@@ -1,0 +1,24 @@
+# Test configuration
+
+# Find or download a testing framework (optional)
+# For simplicity, we'll create basic tests without a framework
+
+add_executable(test_basic test_basic.c)
+target_link_libraries(test_basic cecrypto_static)
+target_include_directories(test_basic PRIVATE ${CMAKE_SOURCE_DIR}/include)
+
+add_test(NAME test_basic COMMAND test_basic)
+
+# Polynomial tests
+add_executable(test_polynomial test_polynomial.c)
+target_link_libraries(test_polynomial cecrypto_static)
+target_include_directories(test_polynomial PRIVATE ${CMAKE_SOURCE_DIR}/include)
+
+add_test(NAME test_polynomial COMMAND test_polynomial)
+
+# Kyber polynomial tests
+add_executable(test_polynomial_kyber test_polynomial_kyber.c)
+target_link_libraries(test_polynomial_kyber cecrypto_static)
+target_include_directories(test_polynomial_kyber PRIVATE ${CMAKE_SOURCE_DIR}/include)
+
+add_test(NAME test_polynomial_kyber COMMAND test_polynomial_kyber)

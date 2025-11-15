@@ -22,3 +22,10 @@ target_link_libraries(test_polynomial_kyber cecrypto_static)
 target_include_directories(test_polynomial_kyber PRIVATE ${CMAKE_SOURCE_DIR}/include)
 
 add_test(NAME test_polynomial_kyber COMMAND test_polynomial_kyber)
+
+# Module tests
+add_executable(test_module test_module.c)
+target_link_libraries(test_module cecrypto_static)
+target_include_directories(test_module PRIVATE ${CMAKE_SOURCE_DIR}/include)
+
+add_test(NAME test_module COMMAND test_module)

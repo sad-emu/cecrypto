@@ -6,7 +6,7 @@
 
 int32_t get_rand_int() {
     int32_t x;
-    if (getrandom(&x, sizeof(x), 0) != sizeof(x)) {
+    if (getrandom(&x, sizeof(x), GRND_RANDOM) != sizeof(x)) {
         perror("getrandom failed");
         exit(EXIT_FAILURE);
     }
@@ -15,7 +15,7 @@ int32_t get_rand_int() {
 
 uint32_t get_rand_uint() {
     uint32_t x;
-    if (getrandom(&x, sizeof(x), 0) != sizeof(x)) {
+    if (getrandom(&x, sizeof(x), GRND_RANDOM) != sizeof(x)) {
         perror("getrandom failed");
         exit(EXIT_FAILURE);
     }

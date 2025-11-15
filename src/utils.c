@@ -1,30 +1,23 @@
 #include "cecrypto/utils.h"
+#include <sys/random.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <time.h>
+#include <stdint.h>
 
-
-void seed_random(int force_secure) {
-    static int seeded = 0;
-    if (seeded == 0) {
-        // Use a secure random number generator
-        FILE *urandom = fopen("/dev/urandom", "rb");
-        if (urandom != NULL) {
-            unsigned int seed;
-            if (fread(&seed, sizeof(seed), 1, urandom) == 1) {
-                srand(seed);
-                seeded = 1;
-            }
-            fclose(urandom);
-            
-        } else {
-            if (force_secure == 1) {
-                fprintf(stderr, "Error: Unable to open /dev/urandom for secure seeding\n");
-                exit(EXIT_FAILURE);
-            }
-            // Use the current time as a seed
-            srand((unsigned int)time(NULL));
-            seeded = 1;
-        }
+int32_t get_rand_int() {
+    int32_t x;
+    if (getrandom(&x, sizeof(x), 0) != sizeof(x)) {
+        perror("getrandom failed");
+        exit(EXIT_FAILURE);
     }
+    return x;
+}
+
+uint32_t get_rand_uint() {
+    uint32_t x;
+    if (getrandom(&x, sizeof(x), 0) != sizeof(x)) {
+        perror("getrandom failed");
+        exit(EXIT_FAILURE);
+    }
+    return x;
 }

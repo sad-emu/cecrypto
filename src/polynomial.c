@@ -59,8 +59,6 @@ int polynomial_ring_init(polynomial_ring_t *ring, int32_t q, int32_t n) {
     ring->q = q;
     ring->n = n;
 
-    seed_random(1);
-
     return 0;
 }
 
@@ -83,8 +81,7 @@ polynomial_t* polynomial_ring_random_element(polynomial_ring_t *ring) {
     }
     
     for (int32_t i = 0; i < ring->n; i++) {
-        seed_random(1);
-        coeffs[i] = rand() % ring->q;
+        coeffs[i] = get_rand_uint() % ring->q;
     }
     
     polynomial_t *poly = polynomial_new(ring, coeffs, ring->n);

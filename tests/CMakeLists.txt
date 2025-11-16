@@ -29,3 +29,10 @@ target_link_libraries(test_module cecrypto_static)
 target_include_directories(test_module PRIVATE ${CMAKE_SOURCE_DIR}/include)
 
 add_test(NAME test_module COMMAND test_module)
+
+# Base64 tests
+add_executable(test_base64 test_base64.c)
+target_link_libraries(test_base64 cecrypto_static)
+target_include_directories(test_base64 PRIVATE ${CMAKE_SOURCE_DIR}/include)
+
+add_test(NAME test_base64 COMMAND test_base64)

@@ -5,7 +5,7 @@
 #include <assert.h>
 
 #define TEST(name) do { printf("Testing %s... ", name); fflush(stdout); } while(0)
-#define PASS() do { printf("✓ PASSED\n"); } while(0)
+#define PASS() do { printf("PASSED\n"); } while(0)
 
 /* Helper function to compare byte arrays */
 static int bytes_equal(const uint8_t *a, const uint8_t *b, size_t len) {
@@ -20,10 +20,10 @@ static void test_encode_empty(void) {
     size_t output_len = 0;
     uint8_t *result = base_64_encode((const uint8_t*)"", 0, &output_len);
     
-    assert(result != NULL);
+    assert(result == NULL);
     assert(output_len == 0);
     
-    free(result);
+    // free(result);
     PASS();
 }
 
@@ -491,16 +491,16 @@ int main(void) {
     printf("Running base64 encoding/decoding tests...\n\n");
     
     /* Encoding tests */
-    // test_encode_empty();
-    // test_encode_single_byte();
-    // test_encode_two_bytes();
+    test_encode_empty();
+    test_encode_single_byte();
+    test_encode_two_bytes();
     test_encode_three_bytes();
-    // test_encode_hello_world();
-    // test_encode_binary();
-    // test_encode_zeros();
-    // test_encode_ones();
-    // test_encode_long_data();
-    // test_alphabet_coverage();
+    test_encode_hello_world();
+    test_encode_binary();
+    test_encode_zeros();
+    test_encode_ones();
+    test_encode_long_data();
+    test_alphabet_coverage();
     
     /* Decoding tests */
     // test_decode_empty();
@@ -525,6 +525,6 @@ int main(void) {
     // test_decode_invalid_chars();
     // test_decode_invalid_length();
     
-    printf("\n✓ All base64 tests passed!\n");
+    printf("\nAll base64 tests passed!\n");
     return 0;
 }

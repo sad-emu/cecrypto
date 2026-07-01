@@ -1,9 +1,9 @@
 #include "cecrypto/base64.h"
 #include <stdlib.h>
 
-uint8_t* base_64_encode(const uint8_t* input, size_t length, size_t* output_length) {
 
-    uint8_t* converted = calloc(length*2, sizeof(uint8_t));
+
+uint8_t* base_64_encode(const uint8_t* input, size_t length, size_t* output_length) {
 
     const char base64_chars[] =
         "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
@@ -14,47 +14,69 @@ uint8_t* base_64_encode(const uint8_t* input, size_t length, size_t* output_leng
         return NULL;
     }
 
-    int convertedPos = 0;
-    for (size_t i = 0; i < length; i++) {
-        if (i == 0 || i % 3 == 0){
-            uint8_t oct = input[i];
-            uint8_t six = (oct >> 2);
-            converted[convertedPos] = six;
-            convertedPos++;
-        } else if (i == 1 || i % 3 == 1){
-            uint8_t oct = input[i-1];
-            uint8_t oct2 = input[i];
-            uint8_t six = (oct << 6);
-            six = six >> 2;
-            six = six | (oct2 >> 4);
-            converted[convertedPos] = six;
-            convertedPos++;
-        } else if (i == 2 || i % 3 == 2){
-            uint8_t oct = input[i-1];
-            uint8_t oct2 = input[i];
-            uint8_t six = oct << 4;
-            six = six >> 2;
-            uint8_t cut_oct = oct2 >> 6;
-            six = six | cut_oct;
-            converted[convertedPos] = six;
-            convertedPos++;
+    // Calculate the length of the output buffer
+    size_t full_groups = length / 3;
+    size_t remaining_bytes = length % 3;
+    size_t output_len = (full_groups * 4) + (remaining_bytes ? 4 : 0);
+    *output_length = output_len;
 
-            uint8_t six2 = oct2 << 2;
-            six2 = six2 >> 2;
-            converted[convertedPos] = six2;
-            convertedPos++;
+    uint8_t* converted = calloc(output_len, sizeof(uint8_t));
+
+    for(size_t i = 0; i < output_len; i = i + 4){
+
+        int index = i / 4 * 3;
+
+        // First char
+        if(index >= length){
+            break;
         }
+
+        uint8_t char1 = input[index];
+        char1 = char1 >> 2;
+        converted[i] = base64_chars[char1];
+
+        // Second char
+        uint8_t char2 = input[index];
+        char2 = char2 << 6;
+        char2 = char2 >> 2;
+
+        if(index + 1 >= length){
+            converted[i + 1] = base64_chars[char2];
+            converted[i + 2] = '=';
+            converted[i + 3] = '=';
+            break;
+        }
+
+        uint8_t char3 = input[index + 1];
+        char3 = char3 >> 4;
+        char2 = char2 | char3;
+        converted[i + 1] = base64_chars[char2];
+
+        // Third char
+        char3 = input[index + 1];
+        char3 = char3 << 4;
+        char3 = char3 >> 2;
+
+        if(index + 2 >= length){
+            converted[i + 2] = base64_chars[char3];
+            converted[i + 3] = '=';
+            break;
+        }
+
+        uint8_t char4 = input[index + 2];
+        char4 = char4 >> 6;
+        char3 = char3 | char4;
+        converted[i + 2] = base64_chars[char3];
+
+        // Fourth char
+        char4 = input[index + 2];
+        char4 = char4 << 2;
+        char4 = char4 >> 2;
+
+        converted[i + 3] = base64_chars[char4];
     }
     
-
-    uint8_t* base64_out = calloc(convertedPos, sizeof(uint8_t));
-    *output_length = convertedPos;
-    for (int i = 0; i < convertedPos; i++) {
-        base64_out[i] = base64_chars[converted[i]];
-    }
-    free(converted);
-
-    return base64_out;
+    return converted;
 }
 
 

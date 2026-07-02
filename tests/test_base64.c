@@ -144,13 +144,13 @@ static void test_encode_ones(void) {
 static void test_decode_empty(void) {
     TEST("base64 decode empty input");
     
-    size_t output_len = 0;
+    size_t output_len = 7;
     uint8_t *result = base_64_decode((const uint8_t*)"", 0, &output_len);
     
-    assert(result != NULL);
-    assert(output_len == 0);
+    assert(result == NULL);
+    assert(output_len == 0); // Will still be overwritten
     
-    free(result);
+    // free(result); // Nothing should be allocated
     PASS();
 }
 
@@ -503,27 +503,27 @@ int main(void) {
     test_alphabet_coverage();
     
     /* Decoding tests */
-    // test_decode_empty();
-    // test_decode_single_byte();
-    // test_decode_two_bytes();
-    // test_decode_three_bytes();
-    // test_decode_hello_world();
-    // test_decode_binary();
-    // test_decode_zeros();
-    // test_decode_ones();
+    test_decode_empty();
+    test_decode_single_byte();
+    test_decode_two_bytes();
+    test_decode_three_bytes();
+    test_decode_hello_world();
+    test_decode_binary();
+    test_decode_zeros();
+    test_decode_ones();
     
     // /* Round-trip tests */
-    // test_roundtrip_simple();
-    // test_roundtrip_binary();
-    // test_roundtrip_various_lengths();
+    test_roundtrip_simple();
+    test_roundtrip_binary();
+    test_roundtrip_various_lengths();
     
     // /* Error handling tests */
-    // test_encode_null_output_length();
-    // test_decode_null_output_length();
-    // test_encode_null_input();
-    // test_decode_null_input();
-    // test_decode_invalid_chars();
-    // test_decode_invalid_length();
+    test_encode_null_output_length();
+    test_decode_null_output_length();
+    test_encode_null_input();
+    test_decode_null_input();
+    test_decode_invalid_chars();
+    test_decode_invalid_length();
     
     printf("\nAll base64 tests passed!\n");
     return 0;

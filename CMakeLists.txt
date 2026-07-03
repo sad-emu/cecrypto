@@ -20,6 +20,7 @@ set(CECRYPTO_SOURCES
     src/module_kyber.c
     src/lite_der.c
     src/base64.c
+    src/hash.c
     # Add more source files here as you develop
 )
 

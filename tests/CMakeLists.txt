@@ -50,3 +50,10 @@ target_link_libraries(test_lite_der cecrypto_static)
 target_include_directories(test_lite_der PRIVATE ${CMAKE_SOURCE_DIR}/include)
 
 add_test(NAME test_lite_der COMMAND test_lite_der)
+
+# Hash tests
+add_executable(test_hash test_hash.c)
+target_link_libraries(test_hash cecrypto_static)
+target_include_directories(test_hash PRIVATE ${CMAKE_SOURCE_DIR}/include)
+
+add_test(NAME test_hash COMMAND test_hash)

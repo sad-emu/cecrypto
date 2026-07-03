@@ -29,7 +29,7 @@ OBJECTS = $(SOURCES:$(SRC_DIR)/%.c=$(BUILD_DIR)/%.o)
 # Test sources and binaries
 TEST_SRCS = $(wildcard tests/test_*.c)
 TEST_BINS = $(patsubst tests/%.c,$(BUILD_DIR)/tests/%,$(TEST_SRCS))
-TEST_TARGETS = $(patsubst tests/%.c,test-%,$(TEST_SRCS))
+TEST_TARGETS = $(patsubst tests/test_%.c,test_%,$(TEST_SRCS))
 
 # Default target
 all: directories $(LIB_DIR)/$(STATIC_LIB) $(LIB_DIR)/$(SHARED_LIB)
@@ -70,8 +70,10 @@ test: $(TEST_BINS)
 		$$test_bin || exit 1; \
 	done
 
+tests: test
+
 # Run an individual test
-test-%: $(BUILD_DIR)/tests/test_%
+test_%: $(BUILD_DIR)/tests/test_%
 	@echo "Running $<"
 	@./$<
 

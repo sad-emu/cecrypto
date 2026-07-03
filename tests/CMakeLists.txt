@@ -30,9 +30,23 @@ target_include_directories(test_module PRIVATE ${CMAKE_SOURCE_DIR}/include)
 
 add_test(NAME test_module COMMAND test_module)
 
+# Kyber module tests
+add_executable(test_modulekyber test_modulekyber.c)
+target_link_libraries(test_modulekyber cecrypto_static)
+target_include_directories(test_modulekyber PRIVATE ${CMAKE_SOURCE_DIR}/include)
+
+add_test(NAME test_modulekyber COMMAND test_modulekyber)
+
 # Base64 tests
 add_executable(test_base64 test_base64.c)
 target_link_libraries(test_base64 cecrypto_static)
 target_include_directories(test_base64 PRIVATE ${CMAKE_SOURCE_DIR}/include)
 
 add_test(NAME test_base64 COMMAND test_base64)
+
+# Lite DER tests
+add_executable(test_lite_der test_lite_der.c)
+target_link_libraries(test_lite_der cecrypto_static)
+target_include_directories(test_lite_der PRIVATE ${CMAKE_SOURCE_DIR}/include)
+
+add_test(NAME test_lite_der COMMAND test_lite_der)

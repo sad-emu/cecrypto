@@ -17,6 +17,8 @@ set(CECRYPTO_SOURCES
     src/polynomial.c
     src/polynomial_kyber.c
     src/module.c
+    src/module_kyber.c
+    src/lite_der.c
     src/base64.c
     # Add more source files here as you develop
 )

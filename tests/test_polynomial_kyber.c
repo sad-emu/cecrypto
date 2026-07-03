@@ -9,7 +9,7 @@
 } while(0)
 
 #define PASS() do { \
-    printf("✓ PASSED\n"); \
+    printf("PASSED\n"); \
 } while(0)
 
 void test_kyber_ring_initialization() {
@@ -453,6 +453,6 @@ int main(void) {
     test_kyber_equality();
     test_kyber_clone();
     
-    printf("\n✓ All Kyber polynomial tests passed!\n");
+    printf("\nAll Kyber polynomial tests passed!\n");
     return 0;
 }

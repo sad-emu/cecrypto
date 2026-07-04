@@ -57,3 +57,10 @@ target_link_libraries(test_hash cecrypto_static)
 target_include_directories(test_hash PRIVATE ${CMAKE_SOURCE_DIR}/include)
 
 add_test(NAME test_hash COMMAND test_hash)
+
+# ML-KEM tests
+add_executable(test_ml_kem test_ml_kem.c)
+target_link_libraries(test_ml_kem cecrypto_static)
+target_include_directories(test_ml_kem PRIVATE ${CMAKE_SOURCE_DIR}/include)
+
+add_test(NAME test_ml_kem COMMAND test_ml_kem)

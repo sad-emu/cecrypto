@@ -176,10 +176,15 @@ polynomial_kyber_t* matrix_kyber_get(const matrix_kyber_t *matrix,
     return matrix->data[j][i];
 }
 
+static bool matrix_kyber_dim(const matrix_kyber_t *matrix, size_t *rows, size_t *cols);
+
 matrix_kyber_t* matrix_kyber_to_ntt(const matrix_kyber_t *matrix) {
     if (matrix == NULL) {
         return NULL;
     }
+
+    size_t rows, cols;
+    matrix_kyber_dim(matrix, &rows, &cols);
 
     polynomial_kyber_t ***new_data = malloc(matrix->rows * sizeof(polynomial_kyber_t**));
     if (new_data == NULL) {
@@ -187,7 +192,7 @@ matrix_kyber_t* matrix_kyber_to_ntt(const matrix_kyber_t *matrix) {
     }
 
     for (size_t i = 0; i < matrix->rows; i++) {
-        new_data[i] = malloc(matrix->cols * sizeof(polynomial_kyber_t*));
+        new_data[i] = calloc(matrix->cols, sizeof(polynomial_kyber_t*));
         if (new_data[i] == NULL) {
             for (size_t k = 0; k < i; k++) {
                 free(new_data[k]);
@@ -195,20 +200,20 @@ matrix_kyber_t* matrix_kyber_to_ntt(const matrix_kyber_t *matrix) {
             free(new_data);
             return NULL;
         }
+    }
 
-        for (size_t j = 0; j < matrix->cols; j++) {
-            new_data[i][j] = polynomial_kyber_to_ntt(matrix->data[i][j]);
-            if (new_data[i][j] == NULL) {
-                for (size_t jj = 0; jj < j; jj++) {
-                    polynomial_kyber_free(new_data[i][jj]);
-                }
-                for (size_t k = 0; k < i; k++) {
-                    for (size_t jj = 0; jj < matrix->cols; jj++) {
-                        polynomial_kyber_free(new_data[k][jj]);
+    for (size_t i = 0; i < rows; i++) {
+        for (size_t j = 0; j < cols; j++) {
+            size_t raw_i = matrix->transposed ? j : i;
+            size_t raw_j = matrix->transposed ? i : j;
+            new_data[raw_i][raw_j] = polynomial_kyber_to_ntt(matrix_kyber_get(matrix, i, j));
+            if (new_data[raw_i][raw_j] == NULL) {
+                for (size_t r = 0; r < matrix->rows; r++) {
+                    for (size_t c = 0; c < matrix->cols; c++) {
+                        polynomial_kyber_free(new_data[r][c]);
                     }
-                    free(new_data[k]);
+                    free(new_data[r]);
                 }
-                free(new_data[i]);
                 free(new_data);
                 return NULL;
             }
@@ -228,13 +233,16 @@ matrix_kyber_t* matrix_kyber_from_ntt(const matrix_kyber_t *matrix) {
         return NULL;
     }
 
+    size_t rows, cols;
+    matrix_kyber_dim(matrix, &rows, &cols);
+
     polynomial_kyber_t ***new_data = malloc(matrix->rows * sizeof(polynomial_kyber_t**));
     if (new_data == NULL) {
         return NULL;
     }
 
     for (size_t i = 0; i < matrix->rows; i++) {
-        new_data[i] = malloc(matrix->cols * sizeof(polynomial_kyber_t*));
+        new_data[i] = calloc(matrix->cols, sizeof(polynomial_kyber_t*));
         if (new_data[i] == NULL) {
             for (size_t k = 0; k < i; k++) {
                 free(new_data[k]);
@@ -242,20 +250,20 @@ matrix_kyber_t* matrix_kyber_from_ntt(const matrix_kyber_t *matrix) {
             free(new_data);
             return NULL;
         }
+    }
 
-        for (size_t j = 0; j < matrix->cols; j++) {
-            new_data[i][j] = polynomial_kyber_from_ntt(matrix->data[i][j]);
-            if (new_data[i][j] == NULL) {
-                for (size_t jj = 0; jj < j; jj++) {
-                    polynomial_kyber_free(new_data[i][jj]);
-                }
-                for (size_t k = 0; k < i; k++) {
-                    for (size_t jj = 0; jj < matrix->cols; jj++) {
-                        polynomial_kyber_free(new_data[k][jj]);
+    for (size_t i = 0; i < rows; i++) {
+        for (size_t j = 0; j < cols; j++) {
+            size_t raw_i = matrix->transposed ? j : i;
+            size_t raw_j = matrix->transposed ? i : j;
+            new_data[raw_i][raw_j] = polynomial_kyber_from_ntt(matrix_kyber_get(matrix, i, j));
+            if (new_data[raw_i][raw_j] == NULL) {
+                for (size_t r = 0; r < matrix->rows; r++) {
+                    for (size_t c = 0; c < matrix->cols; c++) {
+                        polynomial_kyber_free(new_data[r][c]);
                     }
-                    free(new_data[k]);
+                    free(new_data[r]);
                 }
-                free(new_data[i]);
                 free(new_data);
                 return NULL;
             }
@@ -270,6 +278,221 @@ matrix_kyber_t* matrix_kyber_from_ntt(const matrix_kyber_t *matrix) {
     return result;
 }
 
+static bool matrix_kyber_dim(const matrix_kyber_t *matrix, size_t *rows, size_t *cols) {
+    if (matrix == NULL) {
+        if (rows) *rows = 0;
+        if (cols) *cols = 0;
+        return false;
+    }
+
+    if (!matrix->transposed) {
+        if (rows) *rows = matrix->rows;
+        if (cols) *cols = matrix->cols;
+    } else {
+        if (rows) *rows = matrix->cols;
+        if (cols) *cols = matrix->rows;
+    }
+    return true;
+}
+
+matrix_kyber_t* matrix_kyber_add(const matrix_kyber_t *a,
+                                 const matrix_kyber_t *b) {
+    if (a == NULL || b == NULL) {
+        return NULL;
+    }
+
+    if (a->parent != b->parent) {
+        fprintf(stderr, "Error: Kyber matrices must have the same parent module\n");
+        return NULL;
+    }
+
+    size_t m1, n1, m2, n2;
+    matrix_kyber_dim(a, &m1, &n1);
+    matrix_kyber_dim(b, &m2, &n2);
+    if (m1 != m2 || n1 != n2) {
+        fprintf(stderr, "Error: Kyber matrices must have the same dimensions\n");
+        return NULL;
+    }
+
+    polynomial_kyber_t ***sum_data = malloc(m1 * sizeof(polynomial_kyber_t**));
+    if (sum_data == NULL) {
+        return NULL;
+    }
+
+    for (size_t i = 0; i < m1; i++) {
+        sum_data[i] = malloc(n1 * sizeof(polynomial_kyber_t*));
+        if (sum_data[i] == NULL) {
+            for (size_t k = 0; k < i; k++) {
+                for (size_t j = 0; j < n1; j++) {
+                    polynomial_kyber_free(sum_data[k][j]);
+                }
+                free(sum_data[k]);
+            }
+            free(sum_data);
+            return NULL;
+        }
+
+        for (size_t j = 0; j < n1; j++) {
+            polynomial_kyber_t *a_ij = matrix_kyber_get(a, i, j);
+            polynomial_kyber_t *b_ij = matrix_kyber_get(b, i, j);
+            sum_data[i][j] = polynomial_kyber_add(a_ij, b_ij);
+            if (sum_data[i][j] == NULL) {
+                for (size_t jj = 0; jj < j; jj++) {
+                    polynomial_kyber_free(sum_data[i][jj]);
+                }
+                for (size_t k = 0; k < i; k++) {
+                    for (size_t jj = 0; jj < n1; jj++) {
+                        polynomial_kyber_free(sum_data[k][jj]);
+                    }
+                    free(sum_data[k]);
+                }
+                free(sum_data[i]);
+                free(sum_data);
+                return NULL;
+            }
+        }
+    }
+
+    matrix_kyber_t *result = matrix_kyber_new(a->parent, sum_data, m1, n1, false);
+    for (size_t i = 0; i < m1; i++) {
+        free(sum_data[i]);
+    }
+    free(sum_data);
+    return result;
+}
+
+matrix_kyber_t* matrix_kyber_matmul(const matrix_kyber_t *a,
+                                    const matrix_kyber_t *b) {
+    if (a == NULL || b == NULL) {
+        return NULL;
+    }
+
+    if (a->parent != b->parent) {
+        fprintf(stderr, "Error: Kyber matrices must have the same parent module\n");
+        return NULL;
+    }
+
+    size_t m, n, n2, l;
+    matrix_kyber_dim(a, &m, &n);
+    matrix_kyber_dim(b, &n2, &l);
+    if (n != n2) {
+        fprintf(stderr, "Error: Incompatible Kyber matrix dimensions for multiplication\n");
+        return NULL;
+    }
+
+    polynomial_kyber_t ***prod_data = malloc(m * sizeof(polynomial_kyber_t**));
+    if (prod_data == NULL) {
+        return NULL;
+    }
+
+    for (size_t i = 0; i < m; i++) {
+        prod_data[i] = malloc(l * sizeof(polynomial_kyber_t*));
+        if (prod_data[i] == NULL) {
+            for (size_t k = 0; k < i; k++) {
+                for (size_t j = 0; j < l; j++) {
+                    polynomial_kyber_free(prod_data[k][j]);
+                }
+                free(prod_data[k]);
+            }
+            free(prod_data);
+            return NULL;
+        }
+
+        for (size_t j = 0; j < l; j++) {
+            polynomial_kyber_t *sum = NULL;
+            for (size_t k = 0; k < n; k++) {
+                polynomial_kyber_t *a_ik = matrix_kyber_get(a, i, k);
+                polynomial_kyber_t *b_kj = matrix_kyber_get(b, k, j);
+                polynomial_kyber_t *prod = polynomial_kyber_mul(a_ik, b_kj);
+                if (prod == NULL) {
+                    polynomial_kyber_free(sum);
+                    for (size_t kk = 0; kk < k; kk++) {
+                        /* nothing to cleanup here, only sum is allocated */
+                    }
+                    for (size_t jj = 0; jj < j; jj++) {
+                        polynomial_kyber_free(prod_data[i][jj]);
+                    }
+                    for (size_t kk = 0; kk < i; kk++) {
+                        for (size_t jj = 0; jj < l; jj++) {
+                            polynomial_kyber_free(prod_data[kk][jj]);
+                        }
+                        free(prod_data[kk]);
+                    }
+                    free(prod_data[i]);
+                    free(prod_data);
+                    return NULL;
+                }
+
+                if (sum == NULL) {
+                    sum = prod;
+                } else {
+                    polynomial_kyber_t *new_sum = polynomial_kyber_add(sum, prod);
+                    polynomial_kyber_free(prod);
+                    polynomial_kyber_free(sum);
+                    sum = new_sum;
+                }
+                if (sum == NULL) {
+                    for (size_t jj = 0; jj < j; jj++) {
+                        polynomial_kyber_free(prod_data[i][jj]);
+                    }
+                    for (size_t kk = 0; kk < i; kk++) {
+                        for (size_t jj = 0; jj < l; jj++) {
+                            polynomial_kyber_free(prod_data[kk][jj]);
+                        }
+                        free(prod_data[kk]);
+                    }
+                    free(prod_data[i]);
+                    free(prod_data);
+                    return NULL;
+                }
+            }
+            prod_data[i][j] = sum;
+        }
+    }
+
+    matrix_kyber_t *result = matrix_kyber_new(a->parent, prod_data, m, l, false);
+    for (size_t i = 0; i < m; i++) {
+        free(prod_data[i]);
+    }
+    free(prod_data);
+    return result;
+}
+
+polynomial_kyber_t* matrix_kyber_dot(const matrix_kyber_t *a,
+                                     const matrix_kyber_t *b) {
+    if (a == NULL || b == NULL) {
+        return NULL;
+    }
+
+    size_t m1, n1, m2, n2;
+    matrix_kyber_dim(a, &m1, &n1);
+    matrix_kyber_dim(b, &m2, &n2);
+    if (m1 != m2 || n1 != n2 || n1 != 1) {
+        fprintf(stderr, "Error: Kyber dot product requires two vectors of the same length\n");
+        return NULL;
+    }
+
+    polynomial_kyber_t *sum = polynomial_kyber_new_constant(&a->parent->ring, 0, true);
+    if (sum == NULL) {
+        return NULL;
+    }
+
+    for (size_t i = 0; i < m1; i++) {
+        polynomial_kyber_t *a_i = matrix_kyber_get(a, i, 0);
+        polynomial_kyber_t *b_i = matrix_kyber_get(b, i, 0);
+        polynomial_kyber_t *prod = polynomial_kyber_mul(a_i, b_i);
+        polynomial_kyber_t *new_sum = polynomial_kyber_add(sum, prod);
+        polynomial_kyber_free(prod);
+        polynomial_kyber_free(sum);
+        sum = new_sum;
+        if (sum == NULL) {
+            return NULL;
+        }
+    }
+
+    return sum;
+}
+
 uint8_t* matrix_kyber_encode(const matrix_kyber_t *matrix,
                              int d,
                              size_t *output_len) {
@@ -277,16 +500,19 @@ uint8_t* matrix_kyber_encode(const matrix_kyber_t *matrix,
         return NULL;
     }
 
-    size_t len = matrix->rows * matrix->cols * 32 * d;
+    size_t rows, cols;
+    matrix_kyber_dim(matrix, &rows, &cols);
+
+    size_t len = rows * cols * 32 * d;
     uint8_t *out = calloc(len, sizeof(uint8_t));
     if (out == NULL) {
         return NULL;
     }
 
     size_t offset = 0;
-    for (size_t i = 0; i < matrix->rows; i++) {
-        for (size_t j = 0; j < matrix->cols; j++) {
-            int res = polynomial_kyber_encode(matrix->data[i][j], d, out + offset);
+    for (size_t i = 0; i < rows; i++) {
+        for (size_t j = 0; j < cols; j++) {
+            int res = polynomial_kyber_encode(matrix_kyber_get(matrix, i, j), d, out + offset);
             if (res != 0) {
                 free(out);
                 return NULL;

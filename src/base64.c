@@ -39,7 +39,7 @@ uint8_t* base_64_encode(const uint8_t* input, size_t length, size_t* output_leng
 
     for(size_t i = 0; i < output_len; i = i + 4){
 
-        int index = i / 4 * 3;
+        size_t index = (i / 4) * 3;
 
         // First char
         if(index >= length){
@@ -122,7 +122,7 @@ uint8_t* base_64_decode(const uint8_t* input, size_t length, size_t* output_leng
 
     for (size_t i = 0; i < length; i += 4) {
 
-        int index = (i / 4) * 3;
+        size_t index = (i / 4) * 3;
 
         int char1 = base64_index(input[i]);
         int char2 = base64_index(input[i + 1]);

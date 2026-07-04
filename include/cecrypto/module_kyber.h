@@ -55,6 +55,15 @@ polynomial_kyber_t* matrix_kyber_get(const matrix_kyber_t *matrix,
 matrix_kyber_t* matrix_kyber_to_ntt(const matrix_kyber_t *matrix);
 matrix_kyber_t* matrix_kyber_from_ntt(const matrix_kyber_t *matrix);
 
+matrix_kyber_t* matrix_kyber_add(const matrix_kyber_t *a,
+                                 const matrix_kyber_t *b);
+
+matrix_kyber_t* matrix_kyber_matmul(const matrix_kyber_t *a,
+                                    const matrix_kyber_t *b);
+
+polynomial_kyber_t* matrix_kyber_dot(const matrix_kyber_t *a,
+                                     const matrix_kyber_t *b);
+
 uint8_t* matrix_kyber_encode(const matrix_kyber_t *matrix,
                              int d,
                              size_t *output_len);

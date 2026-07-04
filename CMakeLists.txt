@@ -18,6 +18,7 @@ set(CECRYPTO_SOURCES
     src/polynomial_kyber.c
     src/module.c
     src/module_kyber.c
+    src/ml_kem.c
     src/lite_der.c
     src/base64.c
     src/hash.c

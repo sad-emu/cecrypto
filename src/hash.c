@@ -27,6 +27,7 @@ static void keccakf(uint64_t st[25]) {
             uint64_t t = bc[(i + 4) % 5] ^ ((bc[(i + 1) % 5] << 1) | (bc[(i + 1) % 5] >> (64 - 1)));
             for (int j = 0; j < 25; j += 5) st[j + i] ^= t;
         }
+        /* Rho and Pi */
         uint64_t t = st[1];
         for (int i = 0; i < 24; i++) {
             int j = keccakf_piln[i];
@@ -34,10 +35,15 @@ static void keccakf(uint64_t st[25]) {
             st[j] = (t << keccakf_rotc[i]) | (t >> (64 - keccakf_rotc[i]));
             t = tmp;
         }
-        for (int j = 0; j < 25; j++) {
-            st[j] ^= (uint64_t)keccakf_rndc[round] & (uint64_t)(j == 0);
+        /* Chi */
+        for (int j = 0; j < 25; j += 5) {
+            for (int i = 0; i < 5; i++) bc[i] = st[j + i];
+            for (int i = 0; i < 5; i++) {
+                st[j + i] = bc[i] ^ (~bc[(i + 1) % 5] & bc[(i + 2) % 5]);
+            }
         }
-        /* Note: above line only xors round constant into lane 0; typical impl xors per round constant into lane[0], so it's OK */
+        /* Iota: xor the round constant into lane 0 */
+        st[0] ^= keccakf_rndc[round];
     }
 }
 

@@ -273,38 +273,51 @@ void shake_128(const uint8_t *input, size_t len, uint8_t *output, size_t output_
 void shake_256(const uint8_t *input, size_t len, uint8_t *output, size_t output_len);
 ```
 
-### ML-KEM (`cecrypto/mlkem.h`)
+### ML-KEM (`cecrypto/ml_kem.h`)
 
 Implementation of ML-KEM following FIPS 203, byte-compatible with the python
 ecrypto implementation: the same seed produces identical keys, and keys and
 ciphertexts interoperate in both directions.
 
-Three parameter sets are provided as constants: `MLKEM_512`, `MLKEM_768`
-and `MLKEM_1024`. Buffer sizes for a parameter set are returned by
-`mlkem_ek_size()`, `mlkem_dk_size()` and `mlkem_ct_size()`; the
-`MLKEM_MAX_*_SIZE` macros bound them for static allocation.
+An `ml_kem_t` object carries the lattice parameters and RNG state.
+Initialise it with a standard parameter set (`ml_kem_init_512()`,
+`ml_kem_init_768()`, `ml_kem_init_1024()`) or with custom parameters via
+`ml_kem_init(kem, k, eta_1, eta_2, du, dv)`. Encoded sizes come from
+`ml_kem_ek_size()`, `ml_kem_dk_size()` and `ml_kem_ct_size()`; the
+`ML_KEM_MAX_*_SIZE` macros bound them for static allocation. Keys and
+ciphertexts are returned as malloc'd buffers the caller frees.
 
 ```c
-#include <cecrypto/mlkem.h>
+#include <cecrypto/ml_kem.h>
 
-uint8_t ek[MLKEM_MAX_EK_SIZE], dk[MLKEM_MAX_DK_SIZE];
-mlkem_keygen(&MLKEM_768, ek, dk);                 /* random keypair */
+ml_kem_t kem;
+ml_kem_init_768(&kem);
 
-uint8_t key[MLKEM_SHARED_KEY_SIZE], ct[MLKEM_MAX_CT_SIZE];
-mlkem_encaps(&MLKEM_768, ek, mlkem_ek_size(&MLKEM_768), key, ct);
+uint8_t *ek, *dk;
+size_t ek_len, dk_len;
+ml_kem_keygen(&kem, &ek, &ek_len, &dk, &dk_len);   /* random keypair */
 
-uint8_t key2[MLKEM_SHARED_KEY_SIZE];
-mlkem_decaps(&MLKEM_768, dk, mlkem_dk_size(&MLKEM_768),
-             ct, mlkem_ct_size(&MLKEM_768), key2);
+uint8_t key[ML_KEM_SHARED_KEY_SIZE];
+uint8_t *ct;
+size_t ct_len;
+ml_kem_encaps(&kem, ek, ek_len, key, &ct, &ct_len);
+
+uint8_t key2[ML_KEM_SHARED_KEY_SIZE];
+ml_kem_decaps(&kem, dk, dk_len, ct, ct_len, key2);
 /* key == key2 */
+
+free(ek); free(dk); free(ct);
+ml_kem_free(&kem);
 ```
 
 Deterministic key generation from a 64-byte seed (`d || z`) is available via
-`mlkem_key_derive()`; `mlkem_keygen_internal()` and `mlkem_encaps_internal()`
-expose the deterministic FIPS 203 internal algorithms for testing.
+`ml_kem_key_derive()`; `ml_kem_keygen_internal()` and `ml_kem_encaps_internal()`
+expose the deterministic FIPS 203 internal algorithms for testing. The
+entropy source can be switched to a small seeded generator with
+`ml_kem_set_seed()` (for deterministic testing / constrained targets).
 
-Validation behaviour follows FIPS 203: `mlkem_encaps` performs the type and
-modulus checks on the encapsulation key, `mlkem_decaps` checks lengths and the
+Validation behaviour follows FIPS 203: `ml_kem_encaps` performs the type and
+modulus checks on the encapsulation key, `ml_kem_decaps` checks lengths and the
 embedded key hash, and a tampered ciphertext yields the implicit-rejection key
 rather than an error.
 
@@ -315,23 +328,27 @@ Import/export of ML-KEM keys in the same formats as the python
 
 - Encapsulation keys: SubjectPublicKeyInfo DER, or PEM (`PUBLIC KEY`)
 - Decapsulation keys: PKCS #8 DER, or PEM (`PRIVATE KEY`), storing the
-  seed, the expanded key, or both (`mlkem_dk_form_t`)
+  seed, the expanded key, or both (`ml_kem_dk_form_t`)
+
+Only kems initialised with a standard parameter set can be serialized
+(the OID in the structure identifies the parameter set).
 
 ```c
 size_t pem_len;
-uint8_t *pem = mlkem_dk_to_pem(&MLKEM_768, dk, seed, MLKEM_DK_FORM_BOTH, &pem_len);
+uint8_t *pem = ml_kem_dk_to_pem(&kem, dk, seed, ML_KEM_DK_FORM_BOTH, &pem_len);
 /* ... write to file; free(pem) when done */
 
-uint8_t dk2[MLKEM_MAX_DK_SIZE], seed2[64], ek2[MLKEM_MAX_EK_SIZE];
+ml_kem_t kem2;   /* initialised by the parser from the OID */
+uint8_t dk2[ML_KEM_MAX_DK_SIZE], seed2[64], ek2[ML_KEM_MAX_EK_SIZE];
 size_t dk2_len, ek2_len;
 bool has_seed;
-const mlkem_params_t *params = mlkem_dk_from_pem(pem, pem_len,
+ml_kem_dk_from_pem(pem, pem_len, &kem2,
     dk2, &dk2_len, seed2, &has_seed, ek2, &ek2_len);
 ```
 
-`mlkem_dk_from_der`/`_from_pem` always recover the expanded decapsulation key
+`ml_kem_dk_from_der`/`_from_pem` always recover the expanded decapsulation key
 and the encapsulation key, deriving them from the seed when only the seed was
-stored. The parameter set is identified from the OID in the structure.
+stored.
 
 ### Base64 (`cecrypto/base64.h`)
 

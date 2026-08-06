@@ -501,11 +501,7 @@ int main(void) {
     test_encode_ones();
     test_encode_long_data();
     test_alphabet_coverage();
-<<<<<<< HEAD
 
-=======
-    
->>>>>>> b3734bae590675aff014520cc9ae5fbc7328c4e7
     /* Decoding tests */
     test_decode_empty();
     test_decode_single_byte();
@@ -515,7 +511,6 @@ int main(void) {
     test_decode_binary();
     test_decode_zeros();
     test_decode_ones();
-<<<<<<< HEAD
 
     /* Round-trip tests */
     test_roundtrip_simple();
@@ -523,15 +518,6 @@ int main(void) {
     test_roundtrip_various_lengths();
 
     /* Error handling tests */
-=======
-    
-    // /* Round-trip tests */
-    test_roundtrip_simple();
-    test_roundtrip_binary();
-    test_roundtrip_various_lengths();
-    
-    // /* Error handling tests */
->>>>>>> b3734bae590675aff014520cc9ae5fbc7328c4e7
     test_encode_null_output_length();
     test_decode_null_output_length();
     test_encode_null_input();

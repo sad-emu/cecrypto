@@ -32,15 +32,3 @@ uint32_t get_rand_uint() {
     }
     return x;
 }
-
-void get_rand_bytes(uint8_t *buf, size_t len) {
-    size_t filled = 0;
-    while (filled < len) {
-        ssize_t got = getrandom(buf + filled, len - filled, GRND_RANDOM);
-        if (got < 0) {
-            perror("getrandom failed");
-            exit(EXIT_FAILURE);
-        }
-        filled += (size_t)got;
-    }
-}

@@ -17,10 +17,10 @@
  */
 
 /* OID 2.16.840.1.101.3.4.4.x without the final arc */
-static const uint8_t MLKEM_OID_PREFIX[] = {
+static const uint8_t ML_KEM_OID_PREFIX[] = {
     0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x04
 };
-#define MLKEM_OID_LEN (sizeof(MLKEM_OID_PREFIX) + 1)
+#define ML_KEM_OID_LEN (sizeof(ML_KEM_OID_PREFIX) + 1)
 
 #define TAG_INTEGER      0x02
 #define TAG_BITSTRING    0x03
@@ -66,14 +66,14 @@ static size_t der_put_tlv(uint8_t *out, uint8_t tag, const uint8_t *content, siz
 
 /* Algorithm identifier: SEQUENCE { OID } */
 static size_t der_put_alg_id(uint8_t *out, uint8_t oid_last) {
-    uint8_t oid[MLKEM_OID_LEN];
-    memcpy(oid, MLKEM_OID_PREFIX, sizeof(MLKEM_OID_PREFIX));
-    oid[sizeof(MLKEM_OID_PREFIX)] = oid_last;
+    uint8_t oid[ML_KEM_OID_LEN];
+    memcpy(oid, ML_KEM_OID_PREFIX, sizeof(ML_KEM_OID_PREFIX));
+    oid[sizeof(ML_KEM_OID_PREFIX)] = oid_last;
 
     size_t pos = 0;
     out[pos++] = TAG_SEQUENCE;
-    pos += der_put_len(out + pos, 2 + MLKEM_OID_LEN);
-    pos += der_put_tlv(out + pos, TAG_OID, oid, MLKEM_OID_LEN);
+    pos += der_put_len(out + pos, 2 + ML_KEM_OID_LEN);
+    pos += der_put_tlv(out + pos, TAG_OID, oid, ML_KEM_OID_LEN);
     return pos;
 }
 
@@ -125,23 +125,23 @@ static int der_expect_tlv(der_slice_t *in, uint8_t expected_tag, der_slice_t *co
     return 0;
 }
 
-/* Parse SEQUENCE { OID } and identify the parameter set */
-static const mlkem_params_t* der_read_alg_id(der_slice_t *in) {
+/* Parse SEQUENCE { OID } and initialise the kem for the parameter set */
+static int der_read_alg_id(der_slice_t *in, ml_kem_t *kem) {
     der_slice_t alg, oid;
     if (der_expect_tlv(in, TAG_SEQUENCE, &alg) != 0 ||
         der_expect_tlv(&alg, TAG_OID, &oid) != 0 ||
         alg.len != 0) {
-        return NULL;
+        return -1;
     }
-    if (oid.len != MLKEM_OID_LEN ||
-        memcmp(oid.p, MLKEM_OID_PREFIX, sizeof(MLKEM_OID_PREFIX)) != 0) {
-        return NULL;
+    if (oid.len != ML_KEM_OID_LEN ||
+        memcmp(oid.p, ML_KEM_OID_PREFIX, sizeof(ML_KEM_OID_PREFIX)) != 0) {
+        return -1;
     }
-    switch (oid.p[MLKEM_OID_LEN - 1]) {
-        case 0x01: return &MLKEM_512;
-        case 0x02: return &MLKEM_768;
-        case 0x03: return &MLKEM_1024;
-        default: return NULL;
+    switch (oid.p[ML_KEM_OID_LEN - 1]) {
+        case 0x01: return ml_kem_init_512(kem);
+        case 0x02: return ml_kem_init_768(kem);
+        case 0x03: return ml_kem_init_1024(kem);
+        default: return -1;
     }
 }
 
@@ -211,13 +211,14 @@ static uint8_t* from_pem(const uint8_t *pem, size_t pem_len, size_t *der_len) {
 
 /* Encapsulation keys ------------------------------------------------------ */
 
-uint8_t* mlkem_ek_to_der(const mlkem_params_t *params, const uint8_t *ek, size_t *out_len) {
-    if (params == NULL || ek == NULL || out_len == NULL) {
+uint8_t* ml_kem_ek_to_der(const ml_kem_t *kem, const uint8_t *ek, size_t *out_len) {
+    if (kem == NULL || !kem->initialized || kem->oid_last == 0 ||
+        ek == NULL || out_len == NULL) {
         return NULL;
     }
-    size_t ek_len = mlkem_ek_size(params);
+    size_t ek_len = ml_kem_ek_size(kem);
 
-    size_t alg_len = 2 + 2 + MLKEM_OID_LEN;
+    size_t alg_len = 2 + 2 + ML_KEM_OID_LEN;
     size_t bits_content = 1 + ek_len; /* leading unused-bits byte */
     size_t bits_len = 1 + der_len_size(bits_content) + bits_content;
     size_t content_len = alg_len + bits_len;
@@ -231,7 +232,7 @@ uint8_t* mlkem_ek_to_der(const mlkem_params_t *params, const uint8_t *ek, size_t
     size_t pos = 0;
     der[pos++] = TAG_SEQUENCE;
     pos += der_put_len(der + pos, content_len);
-    pos += der_put_alg_id(der + pos, params->oid_last);
+    pos += der_put_alg_id(der + pos, kem->oid_last);
     /* NOTE: the python lite_der writes the SPKI bit string with a
      * context-specific [0] tag (0x80) rather than the universal BIT
      * STRING tag (0x03), and its parser only accepts 0x80. We emit the
@@ -246,9 +247,9 @@ uint8_t* mlkem_ek_to_der(const mlkem_params_t *params, const uint8_t *ek, size_t
     return der;
 }
 
-uint8_t* mlkem_ek_to_pem(const mlkem_params_t *params, const uint8_t *ek, size_t *out_len) {
+uint8_t* ml_kem_ek_to_pem(const ml_kem_t *kem, const uint8_t *ek, size_t *out_len) {
     size_t der_len;
-    uint8_t *der = mlkem_ek_to_der(params, ek, &der_len);
+    uint8_t *der = ml_kem_ek_to_der(kem, ek, &der_len);
     if (der == NULL) {
         return NULL;
     }
@@ -257,112 +258,113 @@ uint8_t* mlkem_ek_to_pem(const mlkem_params_t *params, const uint8_t *ek, size_t
     return pem;
 }
 
-const mlkem_params_t* mlkem_ek_from_der(const uint8_t *der, size_t der_len,
-                                        uint8_t *ek, size_t *ek_len) {
-    if (der == NULL || ek == NULL || ek_len == NULL) {
-        return NULL;
+int ml_kem_ek_from_der(const uint8_t *der, size_t der_len,
+                       ml_kem_t *kem, uint8_t *ek, size_t *ek_len) {
+    if (der == NULL || kem == NULL || ek == NULL || ek_len == NULL) {
+        return -1;
     }
 
     der_slice_t in = {der, der_len};
     der_slice_t outer, bits;
     if (der_expect_tlv(&in, TAG_SEQUENCE, &outer) != 0 || in.len != 0) {
-        return NULL;
+        return -1;
     }
 
-    const mlkem_params_t *params = der_read_alg_id(&outer);
-    if (params == NULL) {
-        return NULL;
+    if (der_read_alg_id(&outer, kem) != 0) {
+        return -1;
     }
 
     uint8_t bits_tag;
     if (der_read_tlv(&outer, &bits_tag, &bits) != 0 || outer.len != 0 ||
-        (bits_tag != TAG_BITSTRING && bits_tag != TAG_CONTEXT_0)) {
-        return NULL;
-    }
-    if (bits.len < 1 || bits.p[0] != 0x00) {
-        return NULL;
-    }
-    if (bits.len - 1 != mlkem_ek_size(params)) {
-        return NULL;
+        (bits_tag != TAG_BITSTRING && bits_tag != TAG_CONTEXT_0) ||
+        bits.len < 1 || bits.p[0] != 0x00 ||
+        bits.len - 1 != ml_kem_ek_size(kem)) {
+        ml_kem_free(kem);
+        return -1;
     }
 
     memcpy(ek, bits.p + 1, bits.len - 1);
     *ek_len = bits.len - 1;
-    return params;
+    return 0;
 }
 
-const mlkem_params_t* mlkem_ek_from_pem(const uint8_t *pem, size_t pem_len,
-                                        uint8_t *ek, size_t *ek_len) {
+int ml_kem_ek_from_pem(const uint8_t *pem, size_t pem_len,
+                       ml_kem_t *kem, uint8_t *ek, size_t *ek_len) {
     size_t der_len;
     uint8_t *der = from_pem(pem, pem_len, &der_len);
     if (der == NULL) {
-        return NULL;
+        return -1;
     }
-    const mlkem_params_t *params = mlkem_ek_from_der(der, der_len, ek, ek_len);
+    int rc = ml_kem_ek_from_der(der, der_len, kem, ek, ek_len);
     free(der);
-    return params;
+    return rc;
 }
 
 /* Decapsulation keys ------------------------------------------------------ */
 
-uint8_t* mlkem_dk_to_der(const mlkem_params_t *params, const uint8_t *dk,
-                         const uint8_t *seed, mlkem_dk_form_t form, size_t *out_len) {
-    if (params == NULL || out_len == NULL || (dk == NULL && seed == NULL)) {
+uint8_t* ml_kem_dk_to_der(ml_kem_t *kem, const uint8_t *dk,
+                          const uint8_t *seed, ml_kem_dk_form_t form, size_t *out_len) {
+    if (kem == NULL || !kem->initialized || kem->oid_last == 0 ||
+        out_len == NULL || (dk == NULL && seed == NULL)) {
         return NULL;
     }
 
-    if (form == MLKEM_DK_FORM_AUTO) {
+    if (form == ML_KEM_DK_FORM_AUTO) {
         if (dk != NULL && seed != NULL) {
-            form = MLKEM_DK_FORM_BOTH;
+            form = ML_KEM_DK_FORM_BOTH;
         } else if (dk != NULL) {
-            form = MLKEM_DK_FORM_EXPANDED;
+            form = ML_KEM_DK_FORM_EXPANDED;
         } else {
-            form = MLKEM_DK_FORM_SEED;
+            form = ML_KEM_DK_FORM_SEED;
         }
     }
 
-    if ((form == MLKEM_DK_FORM_SEED || form == MLKEM_DK_FORM_BOTH) && seed == NULL) {
+    if ((form == ML_KEM_DK_FORM_SEED || form == ML_KEM_DK_FORM_BOTH) && seed == NULL) {
         return NULL;
     }
-    if (form == MLKEM_DK_FORM_EXPANDED && dk == NULL) {
+    if (form == ML_KEM_DK_FORM_EXPANDED && dk == NULL) {
         return NULL;
     }
 
     /* Expand the seed if the expanded key is needed but wasn't given */
-    size_t dk_len = mlkem_dk_size(params);
-    uint8_t derived_ek[MLKEM_MAX_EK_SIZE];
-    uint8_t derived_dk[MLKEM_MAX_DK_SIZE];
-    if (form == MLKEM_DK_FORM_BOTH && dk == NULL) {
-        if (mlkem_key_derive(params, seed, derived_ek, derived_dk) != 0) {
+    size_t dk_len = ml_kem_dk_size(kem);
+    uint8_t *derived_ek = NULL;
+    uint8_t *derived_dk = NULL;
+    if (form == ML_KEM_DK_FORM_BOTH && dk == NULL) {
+        size_t derived_ek_len, derived_dk_len;
+        if (ml_kem_key_derive(kem, seed, &derived_ek, &derived_ek_len,
+                              &derived_dk, &derived_dk_len) != 0) {
             return NULL;
         }
+        free(derived_ek);
         dk = derived_dk;
     }
 
     /* Inner key encoding */
     size_t key_len;
     switch (form) {
-        case MLKEM_DK_FORM_SEED:
-            key_len = 2 + MLKEM_SEED_SIZE;
+        case ML_KEM_DK_FORM_SEED:
+            key_len = 2 + ML_KEM_SEED_SIZE;
             break;
-        case MLKEM_DK_FORM_EXPANDED:
+        case ML_KEM_DK_FORM_EXPANDED:
             key_len = 1 + der_len_size(dk_len) + dk_len;
             break;
         default: { /* both */
-            size_t inner = (2 + MLKEM_SEED_SIZE) + (1 + der_len_size(dk_len) + dk_len);
+            size_t inner = (2 + ML_KEM_SEED_SIZE) + (1 + der_len_size(dk_len) + dk_len);
             key_len = 1 + der_len_size(inner) + inner;
             break;
         }
     }
 
     size_t ver_len = 3;
-    size_t alg_len = 2 + 2 + MLKEM_OID_LEN;
+    size_t alg_len = 2 + 2 + ML_KEM_OID_LEN;
     size_t priv_len = 1 + der_len_size(key_len) + key_len;
     size_t content_len = ver_len + alg_len + priv_len;
     size_t total = 1 + der_len_size(content_len) + content_len;
 
     uint8_t *der = malloc(total);
     if (der == NULL) {
+        free(derived_dk);
         return NULL;
     }
 
@@ -371,34 +373,35 @@ uint8_t* mlkem_dk_to_der(const mlkem_params_t *params, const uint8_t *dk,
     pos += der_put_len(der + pos, content_len);
     static const uint8_t version_zero[] = {0x00};
     pos += der_put_tlv(der + pos, TAG_INTEGER, version_zero, 1);
-    pos += der_put_alg_id(der + pos, params->oid_last);
+    pos += der_put_alg_id(der + pos, kem->oid_last);
     der[pos++] = TAG_OCTETSTRING;
     pos += der_put_len(der + pos, key_len);
     switch (form) {
-        case MLKEM_DK_FORM_SEED:
-            pos += der_put_tlv(der + pos, TAG_CONTEXT_0, seed, MLKEM_SEED_SIZE);
+        case ML_KEM_DK_FORM_SEED:
+            pos += der_put_tlv(der + pos, TAG_CONTEXT_0, seed, ML_KEM_SEED_SIZE);
             break;
-        case MLKEM_DK_FORM_EXPANDED:
+        case ML_KEM_DK_FORM_EXPANDED:
             pos += der_put_tlv(der + pos, TAG_OCTETSTRING, dk, dk_len);
             break;
         default: { /* both */
-            size_t inner = (2 + MLKEM_SEED_SIZE) + (1 + der_len_size(dk_len) + dk_len);
+            size_t inner = (2 + ML_KEM_SEED_SIZE) + (1 + der_len_size(dk_len) + dk_len);
             der[pos++] = TAG_SEQUENCE;
             pos += der_put_len(der + pos, inner);
-            pos += der_put_tlv(der + pos, TAG_OCTETSTRING, seed, MLKEM_SEED_SIZE);
+            pos += der_put_tlv(der + pos, TAG_OCTETSTRING, seed, ML_KEM_SEED_SIZE);
             pos += der_put_tlv(der + pos, TAG_OCTETSTRING, dk, dk_len);
             break;
         }
     }
 
+    free(derived_dk);
     *out_len = pos;
     return der;
 }
 
-uint8_t* mlkem_dk_to_pem(const mlkem_params_t *params, const uint8_t *dk,
-                         const uint8_t *seed, mlkem_dk_form_t form, size_t *out_len) {
+uint8_t* ml_kem_dk_to_pem(ml_kem_t *kem, const uint8_t *dk,
+                          const uint8_t *seed, ml_kem_dk_form_t form, size_t *out_len) {
     size_t der_len;
-    uint8_t *der = mlkem_dk_to_der(params, dk, seed, form, &der_len);
+    uint8_t *der = ml_kem_dk_to_der(kem, dk, seed, form, &der_len);
     if (der == NULL) {
         return NULL;
     }
@@ -407,46 +410,46 @@ uint8_t* mlkem_dk_to_pem(const mlkem_params_t *params, const uint8_t *dk,
     return pem;
 }
 
-const mlkem_params_t* mlkem_dk_from_der(const uint8_t *der, size_t der_len,
-                                        uint8_t *dk, size_t *dk_len,
-                                        uint8_t *seed, bool *has_seed,
-                                        uint8_t *ek, size_t *ek_len) {
-    if (der == NULL || dk == NULL || dk_len == NULL || seed == NULL ||
-        has_seed == NULL || ek == NULL || ek_len == NULL) {
-        return NULL;
+int ml_kem_dk_from_der(const uint8_t *der, size_t der_len,
+                       ml_kem_t *kem,
+                       uint8_t *dk, size_t *dk_len,
+                       uint8_t *seed, bool *has_seed,
+                       uint8_t *ek, size_t *ek_len) {
+    if (der == NULL || kem == NULL || dk == NULL || dk_len == NULL ||
+        seed == NULL || has_seed == NULL || ek == NULL || ek_len == NULL) {
+        return -1;
     }
     *has_seed = false;
 
     der_slice_t in = {der, der_len};
     der_slice_t outer, ver, priv;
     if (der_expect_tlv(&in, TAG_SEQUENCE, &outer) != 0 || in.len != 0) {
-        return NULL;
+        return -1;
     }
 
     if (der_expect_tlv(&outer, TAG_INTEGER, &ver) != 0 ||
         ver.len != 1 || ver.p[0] != 0x00) {
-        return NULL;
+        return -1;
     }
 
-    const mlkem_params_t *params = der_read_alg_id(&outer);
-    if (params == NULL) {
-        return NULL;
+    if (der_read_alg_id(&outer, kem) != 0) {
+        return -1;
     }
 
     /* Anything after the private key (public key, attributes) is ignored */
     if (der_expect_tlv(&outer, TAG_OCTETSTRING, &priv) != 0) {
-        return NULL;
+        ml_kem_free(kem);
+        return -1;
     }
 
     bool have_expanded = false;
     if (priv.len > 0 && priv.p[0] == TAG_OCTETSTRING) {
         /* expandedKey only */
         der_slice_t expanded;
-        if (der_expect_tlv(&priv, TAG_OCTETSTRING, &expanded) != 0 || priv.len != 0) {
-            return NULL;
-        }
-        if (expanded.len != mlkem_dk_size(params)) {
-            return NULL;
+        if (der_expect_tlv(&priv, TAG_OCTETSTRING, &expanded) != 0 || priv.len != 0 ||
+            expanded.len != ml_kem_dk_size(kem)) {
+            ml_kem_free(kem);
+            return -1;
         }
         memcpy(dk, expanded.p, expanded.len);
         *dk_len = expanded.len;
@@ -456,14 +459,13 @@ const mlkem_params_t* mlkem_dk_from_der(const uint8_t *der, size_t der_len,
         der_slice_t both, seed_slice, expanded;
         if (der_expect_tlv(&priv, TAG_SEQUENCE, &both) != 0 || priv.len != 0 ||
             der_expect_tlv(&both, TAG_OCTETSTRING, &seed_slice) != 0 ||
-            der_expect_tlv(&both, TAG_OCTETSTRING, &expanded) != 0 || both.len != 0) {
-            return NULL;
+            der_expect_tlv(&both, TAG_OCTETSTRING, &expanded) != 0 || both.len != 0 ||
+            seed_slice.len != ML_KEM_SEED_SIZE ||
+            expanded.len != ml_kem_dk_size(kem)) {
+            ml_kem_free(kem);
+            return -1;
         }
-        if (seed_slice.len != MLKEM_SEED_SIZE ||
-            expanded.len != mlkem_dk_size(params)) {
-            return NULL;
-        }
-        memcpy(seed, seed_slice.p, MLKEM_SEED_SIZE);
+        memcpy(seed, seed_slice.p, ML_KEM_SEED_SIZE);
         *has_seed = true;
         memcpy(dk, expanded.p, expanded.len);
         *dk_len = expanded.len;
@@ -471,42 +473,50 @@ const mlkem_params_t* mlkem_dk_from_der(const uint8_t *der, size_t der_len,
     } else {
         /* [0] IMPLICIT seed */
         der_slice_t seed_slice;
-        if (der_expect_tlv(&priv, TAG_CONTEXT_0, &seed_slice) != 0 || priv.len != 0) {
-            return NULL;
+        if (der_expect_tlv(&priv, TAG_CONTEXT_0, &seed_slice) != 0 || priv.len != 0 ||
+            seed_slice.len != ML_KEM_SEED_SIZE) {
+            ml_kem_free(kem);
+            return -1;
         }
-        if (seed_slice.len != MLKEM_SEED_SIZE) {
-            return NULL;
-        }
-        memcpy(seed, seed_slice.p, MLKEM_SEED_SIZE);
+        memcpy(seed, seed_slice.p, ML_KEM_SEED_SIZE);
         *has_seed = true;
     }
 
     if (!have_expanded) {
-        if (mlkem_key_derive(params, seed, ek, dk) != 0) {
-            return NULL;
+        uint8_t *derived_ek = NULL;
+        uint8_t *derived_dk = NULL;
+        size_t derived_ek_len, derived_dk_len;
+        if (ml_kem_key_derive(kem, seed, &derived_ek, &derived_ek_len,
+                              &derived_dk, &derived_dk_len) != 0) {
+            ml_kem_free(kem);
+            return -1;
         }
-        *dk_len = mlkem_dk_size(params);
-        *ek_len = mlkem_ek_size(params);
+        memcpy(ek, derived_ek, derived_ek_len);
+        *ek_len = derived_ek_len;
+        memcpy(dk, derived_dk, derived_dk_len);
+        *dk_len = derived_dk_len;
+        free(derived_ek);
+        free(derived_dk);
     } else {
         /* ek is embedded in the expanded key */
-        *ek_len = mlkem_ek_size(params);
-        memcpy(ek, dk + 384 * (size_t)params->k, *ek_len);
+        *ek_len = ml_kem_ek_size(kem);
+        memcpy(ek, dk + 384 * kem->k, *ek_len);
     }
 
-    return params;
+    return 0;
 }
 
-const mlkem_params_t* mlkem_dk_from_pem(const uint8_t *pem, size_t pem_len,
-                                        uint8_t *dk, size_t *dk_len,
-                                        uint8_t *seed, bool *has_seed,
-                                        uint8_t *ek, size_t *ek_len) {
+int ml_kem_dk_from_pem(const uint8_t *pem, size_t pem_len,
+                       ml_kem_t *kem,
+                       uint8_t *dk, size_t *dk_len,
+                       uint8_t *seed, bool *has_seed,
+                       uint8_t *ek, size_t *ek_len) {
     size_t der_len;
     uint8_t *der = from_pem(pem, pem_len, &der_len);
     if (der == NULL) {
-        return NULL;
+        return -1;
     }
-    const mlkem_params_t *params = mlkem_dk_from_der(der, der_len, dk, dk_len,
-                                                     seed, has_seed, ek, ek_len);
+    int rc = ml_kem_dk_from_der(der, der_len, kem, dk, dk_len, seed, has_seed, ek, ek_len);
     free(der);
-    return params;
+    return rc;
 }

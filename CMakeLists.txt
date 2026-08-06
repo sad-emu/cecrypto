@@ -21,13 +21,8 @@ set(CECRYPTO_SOURCES
     src/ml_kem.c
     src/lite_der.c
     src/base64.c
-<<<<<<< HEAD
-    src/sha3.c
-    src/mlkem.c
-    src/pkcs.c
-=======
     src/hash.c
->>>>>>> b3734bae590675aff014520cc9ae5fbc7328c4e7
+    src/pkcs.c
     # Add more source files here as you develop
 )
 

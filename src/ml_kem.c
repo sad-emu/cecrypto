@@ -31,22 +31,6 @@ static int ml_kem_G(const uint8_t *in, size_t inlen, uint8_t out[64]) {
     return sha3_512(in, inlen, out);
 }
 
-static void ml_kem_poly_to_binary(const polynomial_kyber_t *poly, uint8_t out[32]) {
-    if (poly == NULL || out == NULL) {
-        return;
-    }
-    memset(out, 0, 32);
-    for (int i = 0; i < KYBER_N; i++) {
-        int32_t coeff = poly->base_poly.coeffs[i] % 2;
-        if (coeff < 0) {
-            coeff += 2;
-        }
-        if (coeff != 0) {
-            out[i >> 3] |= (uint8_t)1 << (i & 7);
-        }
-    }
-}
-
 static int ml_kem_generate_matrix_from_seed(ml_kem_t *kem,
                                             const uint8_t rho[32],
                                             matrix_kyber_t **out_matrix,
@@ -147,6 +131,9 @@ static int ml_kem_generate_error_vector(ml_kem_t *kem,
         return -1;
     }
 
+    /* The matrix took ownership of the polynomials; only the
+     * temporary pointer array needs freeing */
+    free(elements);
     return 0;
 }
 
@@ -183,8 +170,13 @@ static int ml_kem_k_pke_keygen(ml_kem_t *kem,
         return -1;
     }
 
+    /* G(d || k): the lattice parameter is appended for domain
+     * separation between parameter sets (Algorithm 13, FIPS 203) */
+    uint8_t g_in[33];
     uint8_t g_out[64];
-    if (ml_kem_G(d, 32, g_out) != 0) {
+    memcpy(g_in, d, 32);
+    g_in[32] = (uint8_t)kem->k;
+    if (ml_kem_G(g_in, 33, g_out) != 0) {
         return -1;
     }
 
@@ -308,6 +300,8 @@ int ml_kem_init(ml_kem_t *kem,
     kem->eta_2 = eta_2;
     kem->du = du;
     kem->dv = dv;
+    kem->name = NULL;
+    kem->oid_last = 0;
 
     if (module_kyber_init(&kem->module) != 0) {
         return -1;
@@ -318,6 +312,30 @@ int ml_kem_init(ml_kem_t *kem,
     kem->initialized = true;
 
     return 0;
+}
+
+static int ml_kem_init_named(ml_kem_t *kem, const char *name,
+                             size_t k, int eta_1, int eta_2, int du, int dv,
+                             uint8_t oid_last) {
+    if (ml_kem_init(kem, k, eta_1, eta_2, du, dv) != 0) {
+        return -1;
+    }
+    kem->name = name;
+    kem->oid_last = oid_last;
+    return 0;
+}
+
+/* Standard parameter sets from FIPS 203 table 2 */
+int ml_kem_init_512(ml_kem_t *kem) {
+    return ml_kem_init_named(kem, "ML-KEM-512", 2, 3, 2, 10, 4, 0x01);
+}
+
+int ml_kem_init_768(ml_kem_t *kem) {
+    return ml_kem_init_named(kem, "ML-KEM-768", 3, 2, 2, 10, 4, 0x02);
+}
+
+int ml_kem_init_1024(ml_kem_t *kem) {
+    return ml_kem_init_named(kem, "ML-KEM-1024", 4, 2, 2, 11, 5, 0x03);
 }
 
 void ml_kem_free(ml_kem_t *kem) {
@@ -374,18 +392,15 @@ size_t ml_kem_ct_size(const ml_kem_t *kem) {
     return 32 * (kem->du * kem->k + kem->dv);
 }
 
-int ml_kem_keygen(ml_kem_t *kem,
-                  uint8_t **ek,
-                  size_t *ek_len,
-                  uint8_t **dk,
-                  size_t *dk_len) {
-    if (kem == NULL || !kem->initialized || ek == NULL || ek_len == NULL || dk == NULL || dk_len == NULL) {
-        return -1;
-    }
-
-    uint8_t d[32];
-    uint8_t z[32];
-    if (ml_kem_random_bytes(kem, d, sizeof(d)) != 0 || ml_kem_random_bytes(kem, z, sizeof(z)) != 0) {
+int ml_kem_keygen_internal(ml_kem_t *kem,
+                           const uint8_t d[32],
+                           const uint8_t z[32],
+                           uint8_t **ek,
+                           size_t *ek_len,
+                           uint8_t **dk,
+                           size_t *dk_len) {
+    if (kem == NULL || !kem->initialized || d == NULL || z == NULL ||
+        ek == NULL || ek_len == NULL || dk == NULL || dk_len == NULL) {
         return -1;
     }
 
@@ -397,6 +412,7 @@ int ml_kem_keygen(ml_kem_t *kem,
         return -1;
     }
 
+    /* Algorithm 16: dk = dk_pke || ek || H(ek) || z */
     *ek_len = ek_pke_len;
     *dk_len = dk_pke_len + ek_pke_len + 32 + 32;
     *ek = ek_pke;
@@ -418,47 +434,34 @@ int ml_kem_keygen(ml_kem_t *kem,
     return 0;
 }
 
+int ml_kem_keygen(ml_kem_t *kem,
+                  uint8_t **ek,
+                  size_t *ek_len,
+                  uint8_t **dk,
+                  size_t *dk_len) {
+    if (kem == NULL || !kem->initialized) {
+        return -1;
+    }
+
+    uint8_t d[32];
+    uint8_t z[32];
+    if (ml_kem_random_bytes(kem, d, sizeof(d)) != 0 || ml_kem_random_bytes(kem, z, sizeof(z)) != 0) {
+        return -1;
+    }
+
+    return ml_kem_keygen_internal(kem, d, z, ek, ek_len, dk, dk_len);
+}
+
 int ml_kem_key_derive(ml_kem_t *kem,
-                      const uint8_t seed[64],
+                      const uint8_t seed[ML_KEM_SEED_SIZE],
                       uint8_t **ek,
                       size_t *ek_len,
                       uint8_t **dk,
                       size_t *dk_len) {
-    if (kem == NULL || !kem->initialized || seed == NULL || ek == NULL || ek_len == NULL || dk == NULL || dk_len == NULL) {
+    if (seed == NULL) {
         return -1;
     }
-    uint8_t d[32];
-    uint8_t z[32];
-    memcpy(d, seed, 32);
-    memcpy(z, seed + 32, 32);
-
-    uint8_t *ek_pke = NULL;
-    uint8_t *dk_pke = NULL;
-    size_t ek_pke_len = 0;
-    size_t dk_pke_len = 0;
-    if (ml_kem_k_pke_keygen(kem, d, &ek_pke, &ek_pke_len, &dk_pke, &dk_pke_len) != 0) {
-        return -1;
-    }
-
-    *ek_len = ek_pke_len;
-    *dk_len = dk_pke_len + ek_pke_len + 32 + 32;
-    *ek = ek_pke;
-    *dk = malloc(*dk_len);
-    if (*dk == NULL) {
-        free(ek_pke);
-        free(dk_pke);
-        return -1;
-    }
-
-    memcpy(*dk, dk_pke, dk_pke_len);
-    memcpy(*dk + dk_pke_len, ek_pke, ek_pke_len);
-    uint8_t h[32];
-    ml_kem_H(ek_pke, ek_pke_len, h);
-    memcpy(*dk + dk_pke_len + ek_pke_len, h, 32);
-    memcpy(*dk + dk_pke_len + ek_pke_len + 32, z, 32);
-
-    free(dk_pke);
-    return 0;
+    return ml_kem_keygen_internal(kem, seed, seed + 32, ek, ek_len, dk, dk_len);
 }
 
 static int ml_kem_decode_vector(matrix_kyber_t **out_vec,
@@ -531,35 +534,19 @@ static int ml_kem_k_pke_encrypt(ml_kem_t *kem,
     matrix_kyber_free(u);
     matrix_kyber_free(u_from);
 
-    polynomial_kyber_t *mu = NULL;
-    {
-        size_t decoded_len = 32 * 1;
-        if (32 != decoded_len) {
-            matrix_kyber_free(t_hat);
-            matrix_kyber_free(A_hat_T);
-            matrix_kyber_free(y);
-            matrix_kyber_free(e1);
-            matrix_kyber_free(y_hat);
-            polynomial_kyber_free(e2);
-            matrix_kyber_free(u_add);
-            return -1;
-        }
-        uint8_t mu_bytes[32];
-        memcpy(mu_bytes, m, 32);
-        uint8_t mu_buf[32];
-        polynomial_kyber_t *decoded = polynomial_kyber_decode(&kem->module.ring, mu_bytes, 32, 1, false);
-        if (decoded == NULL) {
-            matrix_kyber_free(t_hat);
-            matrix_kyber_free(A_hat_T);
-            matrix_kyber_free(y);
-            matrix_kyber_free(e1);
-            matrix_kyber_free(y_hat);
-            polynomial_kyber_free(e2);
-            matrix_kyber_free(u_add);
-            return -1;
-        }
-        mu = decoded;
+    /* mu = Decompress(Decode(m, 1), 1) */
+    polynomial_kyber_t *mu = polynomial_kyber_decode(&kem->module.ring, m, 32, 1, false);
+    if (mu == NULL) {
+        matrix_kyber_free(t_hat);
+        matrix_kyber_free(A_hat_T);
+        matrix_kyber_free(y);
+        matrix_kyber_free(e1);
+        matrix_kyber_free(y_hat);
+        polynomial_kyber_free(e2);
+        matrix_kyber_free(u_add);
+        return -1;
     }
+    polynomial_kyber_decompress(mu, 1);
 
     polynomial_kyber_t *t_hat_y = matrix_kyber_dot(t_hat, y_hat);
     polynomial_kyber_t *t_hat_y_from = polynomial_kyber_from_ntt(t_hat_y);
@@ -618,6 +605,8 @@ static int ml_kem_k_pke_encrypt(ml_kem_t *kem,
         polynomial_kyber_free(mu);
         return -1;
     }
+    /* c2 = Encode(Compress(v, dv), dv) */
+    polynomial_kyber_compress(v_plus_mu, kem->dv);
     if (polynomial_kyber_encode(v_plus_mu, kem->dv, c2) != 0) {
         free(c1);
         free(c2);
@@ -663,45 +652,54 @@ static int ml_kem_k_pke_encrypt(ml_kem_t *kem,
     return 0;
 }
 
+int ml_kem_encaps_internal(ml_kem_t *kem,
+                           const uint8_t *ek,
+                           size_t ek_len,
+                           const uint8_t m[32],
+                           uint8_t K[ML_KEM_SHARED_KEY_SIZE],
+                           uint8_t **c,
+                           size_t *c_len) {
+    if (kem == NULL || !kem->initialized || ek == NULL || m == NULL ||
+        K == NULL || c == NULL || c_len == NULL) {
+        return -1;
+    }
+
+    /* (K, r) = G(m || H(ek)) per Algorithm 17 (FIPS 203) */
+    uint8_t g_in[64];
+    uint8_t g_out[64];
+    memcpy(g_in, m, 32);
+    if (ml_kem_H(ek, ek_len, g_in + 32) != 0) {
+        return -1;
+    }
+    if (ml_kem_G(g_in, 64, g_out) != 0) {
+        return -1;
+    }
+
+    /* The type and modulus checks on ek happen inside k_pke_encrypt */
+    if (ml_kem_k_pke_encrypt(kem, ek, ek_len, m, g_out + 32, c, c_len) != 0) {
+        return -1;
+    }
+
+    memcpy(K, g_out, 32);
+    return 0;
+}
+
 int ml_kem_encaps(ml_kem_t *kem,
                   const uint8_t *ek,
                   size_t ek_len,
-                  uint8_t K[32],
+                  uint8_t K[ML_KEM_SHARED_KEY_SIZE],
                   uint8_t **c,
                   size_t *c_len) {
-    if (kem == NULL || !kem->initialized || ek == NULL || K == NULL || c == NULL || c_len == NULL) {
+    if (kem == NULL || !kem->initialized) {
         return -1;
     }
 
     uint8_t m[32];
-    uint8_t r[32];
-    if (ml_kem_random_bytes(kem, m, sizeof(m)) != 0 || ml_kem_random_bytes(kem, r, sizeof(r)) != 0) {
+    if (ml_kem_random_bytes(kem, m, sizeof(m)) != 0) {
         return -1;
     }
 
-    if (ml_kem_k_pke_encrypt(kem, ek, ek_len, m, r, c, c_len) != 0) {
-        return -1;
-    }
-
-    uint8_t *hash_input = malloc(32 + *c_len);
-    if (hash_input == NULL) {
-        free(*c);
-        *c = NULL;
-        *c_len = 0;
-        return -1;
-    }
-    memcpy(hash_input, m, 32);
-    memcpy(hash_input + 32, *c, *c_len);
-    int rc = ml_kem_H(hash_input, 32 + *c_len, K);
-    free(hash_input);
-    if (rc != 0) {
-        free(*c);
-        *c = NULL;
-        *c_len = 0;
-        return -1;
-    }
-
-    return 0;
+    return ml_kem_encaps_internal(kem, ek, ek_len, m, K, c, c_len);
 }
 
 int ml_kem_decaps(ml_kem_t *kem,
@@ -724,6 +722,7 @@ int ml_kem_decaps(ml_kem_t *kem,
     const uint8_t *dk_pke = dk;
     const uint8_t *ek_pke = dk + dk_pke_len;
     const uint8_t *h = ek_pke + ek_len;
+    const uint8_t *z = h + 32;
 
     uint8_t expected_h[32];
     if (ml_kem_H(ek_pke, ek_len, expected_h) != 0) {
@@ -749,6 +748,7 @@ int ml_kem_decaps(ml_kem_t *kem,
         matrix_kyber_free(s_hat);
         return -1;
     }
+    matrix_kyber_decompress(u, kem->du);
 
     polynomial_kyber_t *v_poly = polynomial_kyber_decode(&kem->module.ring,
                                                          c + c1_len,
@@ -760,6 +760,7 @@ int ml_kem_decaps(ml_kem_t *kem,
         matrix_kyber_free(u);
         return -1;
     }
+    polynomial_kyber_decompress(v_poly, kem->dv);
 
     matrix_kyber_t *u_hat = matrix_kyber_to_ntt(u);
     if (u_hat == NULL) {
@@ -798,25 +799,64 @@ int ml_kem_decaps(ml_kem_t *kem,
         return -1;
     }
 
-    uint8_t mu_bytes[32];
-    ml_kem_poly_to_binary(v_minus, mu_bytes);
+    /* m' = Encode(Compress(w, 1), 1) */
+    uint8_t m_prime[32];
+    polynomial_kyber_compress(v_minus, 1);
+    int rc = polynomial_kyber_encode(v_minus, 1, m_prime);
     polynomial_kyber_free(v_minus);
-
-    uint8_t *hash_input = malloc(32 + c_len);
-    if (hash_input == NULL) {
-        matrix_kyber_free(s_hat);
-        matrix_kyber_free(u);
-        matrix_kyber_free(u_hat);
-        return -1;
-    }
-
-    memcpy(hash_input, mu_bytes, 32);
-    memcpy(hash_input + 32, c, c_len);
-    int rc = ml_kem_H(hash_input, 32 + c_len, K);
-    free(hash_input);
-
     matrix_kyber_free(s_hat);
     matrix_kyber_free(u);
     matrix_kyber_free(u_hat);
-    return rc == 0 ? 0 : -1;
+    if (rc != 0) {
+        return -1;
+    }
+
+    /* (K', r') = G(m' || h), K_bar = J(z || c) per Algorithm 18 */
+    uint8_t g_in[64];
+    uint8_t g_out[64];
+    memcpy(g_in, m_prime, 32);
+    memcpy(g_in + 32, h, 32);
+    if (ml_kem_G(g_in, 64, g_out) != 0) {
+        return -1;
+    }
+
+    uint8_t *j_in = malloc(32 + c_len);
+    if (j_in == NULL) {
+        return -1;
+    }
+    memcpy(j_in, z, 32);
+    memcpy(j_in + 32, c, c_len);
+    uint8_t k_bar[32];
+    rc = ml_kem_J(j_in, 32 + c_len, k_bar);
+    free(j_in);
+    if (rc != 0) {
+        return -1;
+    }
+
+    /* Re-encrypt the recovered message; the ek comes from dk so the
+     * type/modulus checks can never fail here */
+    uint8_t *c_prime = NULL;
+    size_t c_prime_len = 0;
+    if (ml_kem_k_pke_encrypt(kem, ek_pke, ek_len, m_prime, g_out + 32,
+                             &c_prime, &c_prime_len) != 0) {
+        return -1;
+    }
+    if (c_prime_len != c_len) {
+        free(c_prime);
+        return -1;
+    }
+
+    /* Constant-time select: K' if c == c', otherwise the implicit
+     * rejection key K_bar */
+    uint8_t diff = 0;
+    for (size_t i = 0; i < c_len; i++) {
+        diff |= c[i] ^ c_prime[i];
+    }
+    free(c_prime);
+    uint8_t mask = (uint8_t)((-(uint16_t)diff) >> 8); /* 0xFF iff diff != 0 */
+    for (int i = 0; i < 32; i++) {
+        K[i] = g_out[i] ^ (mask & (g_out[i] ^ k_bar[i]));
+    }
+
+    return 0;
 }

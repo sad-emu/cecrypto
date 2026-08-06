@@ -44,21 +44,6 @@ target_include_directories(test_base64 PRIVATE ${CMAKE_SOURCE_DIR}/include)
 
 add_test(NAME test_base64 COMMAND test_base64)
 
-<<<<<<< HEAD
-# SHA3/SHAKE tests
-add_executable(test_sha3 test_sha3.c)
-target_link_libraries(test_sha3 cecrypto_static)
-target_include_directories(test_sha3 PRIVATE ${CMAKE_SOURCE_DIR}/include)
-
-add_test(NAME test_sha3 COMMAND test_sha3)
-
-# ML-KEM tests
-add_executable(test_mlkem test_mlkem.c)
-target_link_libraries(test_mlkem cecrypto_static)
-target_include_directories(test_mlkem PRIVATE ${CMAKE_SOURCE_DIR}/include)
-
-add_test(NAME test_mlkem COMMAND test_mlkem)
-=======
 # Lite DER tests
 add_executable(test_lite_der test_lite_der.c)
 target_link_libraries(test_lite_der cecrypto_static)
@@ -79,4 +64,3 @@ target_link_libraries(test_ml_kem cecrypto_static)
 target_include_directories(test_ml_kem PRIVATE ${CMAKE_SOURCE_DIR}/include)
 
 add_test(NAME test_ml_kem COMMAND test_ml_kem)
->>>>>>> b3734bae590675aff014520cc9ae5fbc7328c4e7

@@ -594,5 +594,8 @@ matrix_kyber_t* module_kyber_decode_vector(module_kyber_t *module,
         return NULL;
     }
 
+    /* The matrix took ownership of the polynomials; only the
+     * temporary pointer array needs freeing */
+    free(elements);
     return vector;
 }

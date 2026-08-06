@@ -9,6 +9,13 @@ static inline int32_t mod_q(int32_t x) {
     return r < 0 ? r + KYBER_Q : r;
 }
 
+/* 64-bit variant for products that exceed the int32 range,
+ * e.g. zeta * a1 * b1 in the NTT base multiplication */
+static inline int32_t mod_q64(int64_t x) {
+    int64_t r = x % KYBER_Q;
+    return (int32_t)(r < 0 ? r + KYBER_Q : r);
+}
+
 /* Helper function: bit count (population count) */
 static inline int bit_count(uint64_t x) {
     int count = 0;
@@ -206,35 +213,20 @@ polynomial_kyber_t* polynomial_kyber_cbd(polynomial_ring_kyber_t *ring,
     }
     
     int32_t coefficients[KYBER_N];
-    
-    /* Convert bytes to large integer (little endian) */
+
+    /* The input is treated as one little-endian bit stream; each
+     * coefficient consumes the next 2 * eta bits */
     uint64_t mask = (1ULL << eta) - 1;
-    uint64_t mask2 = (1ULL << (2 * eta)) - 1;
-    
-    /* Process in chunks since we might have more than 64 bits */
-    size_t byte_idx = 0;
+
+    size_t bit_pos = 0;
     for (int i = 0; i < 256; i++) {
-        /* Read enough bits for this coefficient */
-        size_t bits_needed = 2 * eta;
-        size_t bit_offset = (i * bits_needed) % 8;
-        
-        /* Extract the bits */
         uint64_t x = 0;
-        size_t bits_read = 0;
-        while (bits_read < bits_needed && byte_idx < len) {
-            uint8_t byte = input_bytes[byte_idx];
-            byte >>= bit_offset;
-            x |= ((uint64_t)byte) << bits_read;
-            bits_read += (8 - bit_offset);
-            bit_offset = 0;
-            if (bits_read >= bits_needed) {
-                byte_idx++;
-                break;
-            }
-            byte_idx++;
+        for (int b = 0; b < 2 * eta; b++) {
+            uint64_t bit = (input_bytes[bit_pos >> 3] >> (bit_pos & 7)) & 1;
+            x |= bit << b;
+            bit_pos++;
         }
-        
-        x &= mask2;
+
         int a = bit_count(x & mask);
         int b = bit_count((x >> eta) & mask);
         coefficients[i] = mod_q(a - b);
@@ -472,8 +464,8 @@ static void ntt_base_multiplication(int32_t a0, int32_t a1, int32_t b0, int32_t 
                                    int32_t zeta, int32_t *r0, int32_t *r1) {
     int64_t temp0 = (int64_t)a0 * b0 + (int64_t)zeta * a1 * b1;
     int64_t temp1 = (int64_t)a1 * b0 + (int64_t)a0 * b1;
-    *r0 = mod_q(temp0);
-    *r1 = mod_q(temp1);
+    *r0 = mod_q64(temp0);
+    *r1 = mod_q64(temp1);
 }
 
 static void ntt_coefficient_multiplication(const int32_t *f_coeffs, 

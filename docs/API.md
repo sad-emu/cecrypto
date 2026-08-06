@@ -261,9 +261,88 @@ uint8_t encoded[128];  // For d=4
 polynomial_kyber_encode(poly, 4, encoded);
 ```
 
+### SHA3 / SHAKE (`cecrypto/sha3.h`)
+
+FIPS 202 primitives used internally by ML-KEM, matching python hashlib's
+`sha3_256`, `sha3_512`, `shake_128` and `shake_256`:
+
+```c
+void sha3_256(const uint8_t *input, size_t len, uint8_t output[32]);
+void sha3_512(const uint8_t *input, size_t len, uint8_t output[64]);
+void shake_128(const uint8_t *input, size_t len, uint8_t *output, size_t output_len);
+void shake_256(const uint8_t *input, size_t len, uint8_t *output, size_t output_len);
+```
+
+### ML-KEM (`cecrypto/mlkem.h`)
+
+Implementation of ML-KEM following FIPS 203, byte-compatible with the python
+ecrypto implementation: the same seed produces identical keys, and keys and
+ciphertexts interoperate in both directions.
+
+Three parameter sets are provided as constants: `MLKEM_512`, `MLKEM_768`
+and `MLKEM_1024`. Buffer sizes for a parameter set are returned by
+`mlkem_ek_size()`, `mlkem_dk_size()` and `mlkem_ct_size()`; the
+`MLKEM_MAX_*_SIZE` macros bound them for static allocation.
+
+```c
+#include <cecrypto/mlkem.h>
+
+uint8_t ek[MLKEM_MAX_EK_SIZE], dk[MLKEM_MAX_DK_SIZE];
+mlkem_keygen(&MLKEM_768, ek, dk);                 /* random keypair */
+
+uint8_t key[MLKEM_SHARED_KEY_SIZE], ct[MLKEM_MAX_CT_SIZE];
+mlkem_encaps(&MLKEM_768, ek, mlkem_ek_size(&MLKEM_768), key, ct);
+
+uint8_t key2[MLKEM_SHARED_KEY_SIZE];
+mlkem_decaps(&MLKEM_768, dk, mlkem_dk_size(&MLKEM_768),
+             ct, mlkem_ct_size(&MLKEM_768), key2);
+/* key == key2 */
+```
+
+Deterministic key generation from a 64-byte seed (`d || z`) is available via
+`mlkem_key_derive()`; `mlkem_keygen_internal()` and `mlkem_encaps_internal()`
+expose the deterministic FIPS 203 internal algorithms for testing.
+
+Validation behaviour follows FIPS 203: `mlkem_encaps` performs the type and
+modulus checks on the encapsulation key, `mlkem_decaps` checks lengths and the
+embedded key hash, and a tampered ciphertext yields the implicit-rejection key
+rather than an error.
+
+### Key serialization (`cecrypto/pkcs.h`)
+
+Import/export of ML-KEM keys in the same formats as the python
+`ecrypto.asyn.ml_kem.pkcs` module:
+
+- Encapsulation keys: SubjectPublicKeyInfo DER, or PEM (`PUBLIC KEY`)
+- Decapsulation keys: PKCS #8 DER, or PEM (`PRIVATE KEY`), storing the
+  seed, the expanded key, or both (`mlkem_dk_form_t`)
+
+```c
+size_t pem_len;
+uint8_t *pem = mlkem_dk_to_pem(&MLKEM_768, dk, seed, MLKEM_DK_FORM_BOTH, &pem_len);
+/* ... write to file; free(pem) when done */
+
+uint8_t dk2[MLKEM_MAX_DK_SIZE], seed2[64], ek2[MLKEM_MAX_EK_SIZE];
+size_t dk2_len, ek2_len;
+bool has_seed;
+const mlkem_params_t *params = mlkem_dk_from_pem(pem, pem_len,
+    dk2, &dk2_len, seed2, &has_seed, ek2, &ek2_len);
+```
+
+`mlkem_dk_from_der`/`_from_pem` always recover the expanded decapsulation key
+and the encapsulation key, deriving them from the seed when only the seed was
+stored. The parameter set is identified from the OID in the structure.
+
+### Base64 (`cecrypto/base64.h`)
+
+Standard RFC 4648 base64 with padding, used by the PEM layer.
+`base_64_encode` returns a malloc'd, NUL-terminated encoding;
+`base_64_decode` accepts padding and skips whitespace/newlines.
+
 ## Examples
 
 See the `examples/` directory for complete usage examples:
 - `example_basic.c` - Basic library usage
 - `example_polynomial.c` - Generic polynomial ring operations
 - `example_polynomial_kyber.c` - Kyber-specific polynomial operations with NTT
+- `example_mlkem.c` - ML-KEM key generation, encapsulation, decapsulation and PEM export

@@ -491,39 +491,39 @@ int main(void) {
     printf("Running base64 encoding/decoding tests...\n\n");
     
     /* Encoding tests */
-    // test_encode_empty();
-    // test_encode_single_byte();
-    // test_encode_two_bytes();
+    test_encode_empty();
+    test_encode_single_byte();
+    test_encode_two_bytes();
     test_encode_three_bytes();
-    // test_encode_hello_world();
-    // test_encode_binary();
-    // test_encode_zeros();
-    // test_encode_ones();
-    // test_encode_long_data();
-    // test_alphabet_coverage();
-    
+    test_encode_hello_world();
+    test_encode_binary();
+    test_encode_zeros();
+    test_encode_ones();
+    test_encode_long_data();
+    test_alphabet_coverage();
+
     /* Decoding tests */
-    // test_decode_empty();
-    // test_decode_single_byte();
-    // test_decode_two_bytes();
-    // test_decode_three_bytes();
-    // test_decode_hello_world();
-    // test_decode_binary();
-    // test_decode_zeros();
-    // test_decode_ones();
-    
-    // /* Round-trip tests */
-    // test_roundtrip_simple();
-    // test_roundtrip_binary();
-    // test_roundtrip_various_lengths();
-    
-    // /* Error handling tests */
-    // test_encode_null_output_length();
-    // test_decode_null_output_length();
-    // test_encode_null_input();
-    // test_decode_null_input();
-    // test_decode_invalid_chars();
-    // test_decode_invalid_length();
+    test_decode_empty();
+    test_decode_single_byte();
+    test_decode_two_bytes();
+    test_decode_three_bytes();
+    test_decode_hello_world();
+    test_decode_binary();
+    test_decode_zeros();
+    test_decode_ones();
+
+    /* Round-trip tests */
+    test_roundtrip_simple();
+    test_roundtrip_binary();
+    test_roundtrip_various_lengths();
+
+    /* Error handling tests */
+    test_encode_null_output_length();
+    test_decode_null_output_length();
+    test_encode_null_input();
+    test_decode_null_input();
+    test_decode_invalid_chars();
+    test_decode_invalid_length();
     
     printf("\n✓ All base64 tests passed!\n");
     return 0;

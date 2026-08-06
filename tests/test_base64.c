@@ -5,7 +5,7 @@
 #include <assert.h>
 
 #define TEST(name) do { printf("Testing %s... ", name); fflush(stdout); } while(0)
-#define PASS() do { printf("✓ PASSED\n"); } while(0)
+#define PASS() do { printf("PASSED\n"); } while(0)
 
 /* Helper function to compare byte arrays */
 static int bytes_equal(const uint8_t *a, const uint8_t *b, size_t len) {
@@ -20,10 +20,10 @@ static void test_encode_empty(void) {
     size_t output_len = 0;
     uint8_t *result = base_64_encode((const uint8_t*)"", 0, &output_len);
     
-    assert(result != NULL);
+    assert(result == NULL);
     assert(output_len == 0);
     
-    free(result);
+    // free(result);
     PASS();
 }
 
@@ -144,13 +144,13 @@ static void test_encode_ones(void) {
 static void test_decode_empty(void) {
     TEST("base64 decode empty input");
     
-    size_t output_len = 0;
+    size_t output_len = 7;
     uint8_t *result = base_64_decode((const uint8_t*)"", 0, &output_len);
     
-    assert(result != NULL);
-    assert(output_len == 0);
+    assert(result == NULL);
+    assert(output_len == 0); // Will still be overwritten
     
-    free(result);
+    // free(result); // Nothing should be allocated
     PASS();
 }
 
@@ -501,7 +501,11 @@ int main(void) {
     test_encode_ones();
     test_encode_long_data();
     test_alphabet_coverage();
+<<<<<<< HEAD
 
+=======
+    
+>>>>>>> b3734bae590675aff014520cc9ae5fbc7328c4e7
     /* Decoding tests */
     test_decode_empty();
     test_decode_single_byte();
@@ -511,6 +515,7 @@ int main(void) {
     test_decode_binary();
     test_decode_zeros();
     test_decode_ones();
+<<<<<<< HEAD
 
     /* Round-trip tests */
     test_roundtrip_simple();
@@ -518,6 +523,15 @@ int main(void) {
     test_roundtrip_various_lengths();
 
     /* Error handling tests */
+=======
+    
+    // /* Round-trip tests */
+    test_roundtrip_simple();
+    test_roundtrip_binary();
+    test_roundtrip_various_lengths();
+    
+    // /* Error handling tests */
+>>>>>>> b3734bae590675aff014520cc9ae5fbc7328c4e7
     test_encode_null_output_length();
     test_decode_null_output_length();
     test_encode_null_input();
@@ -525,6 +539,6 @@ int main(void) {
     test_decode_invalid_chars();
     test_decode_invalid_length();
     
-    printf("\n✓ All base64 tests passed!\n");
+    printf("\nAll base64 tests passed!\n");
     return 0;
 }

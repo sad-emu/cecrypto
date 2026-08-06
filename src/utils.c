@@ -1,16 +1,27 @@
 #include "cecrypto/utils.h"
 #include <sys/random.h>
+#include <unistd.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdint.h>
 
-int32_t get_rand_int() {
-    int32_t x;
-    if (getrandom(&x, sizeof(x), GRND_RANDOM) != sizeof(x)) {
-        perror("getrandom failed");
-        exit(EXIT_FAILURE);
+
+
+int get_random_bytes(uint8_t *out, size_t len) {
+    if (out == NULL) {
+        return -1;
     }
-    return x;
+
+    size_t offset = 0;
+    while (offset < len) {
+        ssize_t ret = getrandom(out + offset, len - offset, 0);
+        if (ret < 0) {
+            perror("getrandom failed");
+            return -1;
+        }
+        offset += (size_t)ret;
+    }
+    return 0;
 }
 
 uint32_t get_rand_uint() {

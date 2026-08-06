@@ -9,7 +9,7 @@
 } while(0)
 
 #define PASS() do { \
-    printf("✓ PASSED\n"); \
+    printf("PASSED\n"); \
 } while(0)
 
 void test_module_initialization() {
@@ -559,6 +559,6 @@ int main(void) {
     test_vector_creation();
     test_matrix_identity_multiplication();
     
-    printf("\n✓ All module and matrix tests passed!\n");
+    printf("\nAll module and matrix tests passed!\n");
     return 0;
 }

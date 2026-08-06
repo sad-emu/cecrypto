@@ -81,6 +81,6 @@ int main(void) {
     polynomial_free(x4);
     polynomial_free(rand_poly);
     
-    printf("\n✓ Example completed successfully\n");
+    printf("\nExample completed successfully\n");
     return 0;
 }

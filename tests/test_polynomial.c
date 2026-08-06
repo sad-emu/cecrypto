@@ -9,7 +9,7 @@
 } while(0)
 
 #define PASS() do { \
-    printf("✓ PASSED\n"); \
+    printf("PASSED\n"); \
 } while(0)
 
 void test_ring_initialization() {
@@ -445,6 +445,6 @@ int main(void) {
     test_polynomial_reduce_coefficients();
     test_polynomial_print();
     
-    printf("\n✓ All polynomial tests passed!\n");
+    printf("\nAll polynomial tests passed!\n");
     return 0;
 }

@@ -43,17 +43,17 @@ int main(void) {
     printf("Converting polynomials to NTT form...\n");
     polynomial_kyber_t *f_ntt = polynomial_kyber_to_ntt(f);
     polynomial_kyber_t *g_ntt = polynomial_kyber_to_ntt(g);
-    printf("✓ Polynomials converted to NTT form\n\n");
+    printf("Polynomials converted to NTT form\n\n");
     
     /* NTT multiplication (much faster for degree 256) */
     printf("Multiplying in NTT domain (fast multiplication)...\n");
     polynomial_kyber_t *prod_ntt = polynomial_kyber_mul(f_ntt, g_ntt);
-    printf("✓ Multiplication complete in NTT domain\n\n");
+    printf("Multiplication complete in NTT domain\n\n");
     
     /* Convert back to standard form */
     printf("Converting product back to standard form...\n");
     polynomial_kyber_t *prod = polynomial_kyber_from_ntt(prod_ntt);
-    printf("✓ Conversion complete\n");
+    printf("Conversion complete\n");
     printf("(f*g)[0..5] = %d, %d, %d, %d, %d, %d\n\n",
            prod->base_poly.coeffs[0], prod->base_poly.coeffs[1],
            prod->base_poly.coeffs[2], prod->base_poly.coeffs[3],
@@ -69,7 +69,7 @@ int main(void) {
             break;
         }
     }
-    printf("✓ Round-trip successful: %s\n\n", correct ? "coefficients match!" : "ERROR");
+    printf("Round-trip successful: %s\n\n", correct ? "coefficients match!" : "ERROR");
     
     /* Compression/Decompression */
     printf("Testing lossy compression (d=4)...\n");
@@ -91,7 +91,7 @@ int main(void) {
     
     uint8_t encoded[32 * 4];
     polynomial_kyber_encode(to_encode, 4, encoded);
-    printf("✓ Encoded polynomial to %zu bytes\n", sizeof(encoded));
+    printf("Encoded polynomial to %zu bytes\n", sizeof(encoded));
     
     polynomial_kyber_t *decoded = polynomial_kyber_decode(&ring, encoded, sizeof(encoded), 4, false);
     bool decode_correct = true;
@@ -101,7 +101,7 @@ int main(void) {
             break;
         }
     }
-    printf("✓ Decoded and verified: %s\n\n", decode_correct ? "all coefficients match!" : "ERROR");
+    printf("Decoded and verified: %s\n\n", decode_correct ? "all coefficients match!" : "ERROR");
     
     /* CBD Sampling */
     printf("Testing Centered Binomial Distribution sampling (eta=2)...\n");
@@ -110,7 +110,7 @@ int main(void) {
         cbd_input[i] = (i * 7) % 256;
     }
     polynomial_kyber_t *cbd_poly = polynomial_kyber_cbd(&ring, cbd_input, sizeof(cbd_input), 2, false);
-    printf("✓ Sampled polynomial from CBD\n");
+    printf("Sampled polynomial from CBD\n");
     printf("Sample coefficients: %d, %d, %d, %d, %d\n\n",
            cbd_poly->base_poly.coeffs[0], cbd_poly->base_poly.coeffs[1],
            cbd_poly->base_poly.coeffs[2], cbd_poly->base_poly.coeffs[3],
@@ -123,7 +123,7 @@ int main(void) {
         ntt_input[i] = (i * 13) % 256;
     }
     polynomial_kyber_t *ntt_sampled = polynomial_kyber_ntt_sample(&ring, ntt_input, sizeof(ntt_input));
-    printf("✓ Sampled polynomial in NTT form\n");
+    printf("Sampled polynomial in NTT form\n");
     printf("Sample coefficients: %d, %d, %d, %d, %d\n\n",
            ntt_sampled->base_poly.coeffs[0], ntt_sampled->base_poly.coeffs[1],
            ntt_sampled->base_poly.coeffs[2], ntt_sampled->base_poly.coeffs[3],
@@ -145,7 +145,7 @@ int main(void) {
     polynomial_kyber_free(ntt_sampled);
     polynomial_ring_kyber_free(&ring);
     
-    printf("✓ Example completed successfully\n");
+    printf("Example completed successfully\n");
     printf("\nThis implementation provides all the polynomial operations\n");
     printf("needed for the Kyber post-quantum cryptographic scheme!\n");
     

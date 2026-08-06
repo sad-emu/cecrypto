@@ -17,10 +17,17 @@ set(CECRYPTO_SOURCES
     src/polynomial.c
     src/polynomial_kyber.c
     src/module.c
+    src/module_kyber.c
+    src/ml_kem.c
+    src/lite_der.c
     src/base64.c
+<<<<<<< HEAD
     src/sha3.c
     src/mlkem.c
     src/pkcs.c
+=======
+    src/hash.c
+>>>>>>> b3734bae590675aff014520cc9ae5fbc7328c4e7
     # Add more source files here as you develop
 )
 
